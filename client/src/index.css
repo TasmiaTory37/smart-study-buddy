@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  /* Dark Theme */
+  --bg-primary: #0B0F19;
+  --bg-secondary: #111827;
+  --bg-card: rgba(255, 255, 255, 0.03);
+  --bg-card-hover: rgba(255, 255, 255, 0.06);
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #D1D5DB;
+  --text-muted: #6B7280;
+
+  --border-color: rgba(255, 255, 255, 0.1);
+
+  --primary: #6C63FF;
+  --primary-hover: #7A72FF;
+
+  --accent: #00D1FF;
+  --highlight: #A855F7;
+}
+
+/* ================= LIGHT THEME ================= */
+
+[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+
+  --bg-card: #ffffff;
+  --bg-card-hover: #f9fafb;
+
+  --text-primary: #111827;
+  --text-secondary: #374151;
+  --text-muted: #6b7280;
+
+  --border-color: #e5e7eb;
+
+  --primary: #5b52e8;
+  --primary-hover: #4f46e5;
+
+  --accent: #0891b2;
+  --highlight: #9333ea;
+}

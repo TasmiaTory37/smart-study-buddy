@@ -13,7 +13,7 @@ import Register from "../pages/Auth/Register";
 
 // Dashboard Pages
 import Dashboard from "../pages/Dashboard/Dashboard";
-import StudyMaterials from "../pages/Dashboard/StudyMaterials";
+import StudyMaterials from "../pages/Dashboard/StudyMaterials/StudyMaterials";
 import AITutor from "../pages/Dashboard/AITutor";
 import Quizzes from "../pages/Dashboard/Quizzes";
 import Progress from "../pages/Dashboard/Progress";

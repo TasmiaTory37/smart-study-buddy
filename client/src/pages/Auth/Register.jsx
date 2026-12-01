@@ -25,6 +25,7 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import { auth } from "../../firebase/firebase";
+import api from "../../services/api";
 
 const Register = () => {
   const navigate = useNavigate();
@@ -95,6 +96,13 @@ const Register = () => {
 
       console.log("Registration successful:", user);
 
+      await api
+        .post("/auth/sync", {
+          name,
+          photoURL: user.photoURL,
+        })
+        .catch(() => {});
+
       // Redirect to dashboard
       navigate("/dashboard");
     } catch (error) {
@@ -160,6 +168,13 @@ const Register = () => {
       const user = result.user;
 
       console.log("Google registration successful:", user);
+
+      await api
+        .post("/auth/sync", {
+          name: user.displayName,
+          photoURL: user.photoURL,
+        })
+        .catch(() => {});
 
       // Redirect to dashboard
       navigate("/dashboard");
@@ -784,7 +799,7 @@ const Register = () => {
                       id="name"
                       name="name"
                       type="text"
-                      placeholder="Tasmia Akter"
+                      placeholder="Your Name"
                       autoComplete="name"
                       required
                       disabled={loading}

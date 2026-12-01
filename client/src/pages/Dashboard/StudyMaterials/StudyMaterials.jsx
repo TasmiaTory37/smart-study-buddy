@@ -1,12 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
 import {
   FiBookOpen,
   FiClock,
   FiFileText,
-  FiFilter,
-  FiMoreHorizontal,
   FiPlus,
   FiSearch,
   FiTrash2,
@@ -18,68 +17,12 @@ import {
   FiAlertCircle,
   FiTarget,
   FiMic,
+  FiEdit3,
+  FiClipboard,
 } from "react-icons/fi";
 
 import MaterialDetailsModal from "./MaterialDetailsModal";
-
-/* =========================================================
-   INITIAL MATERIALS
-========================================================= */
-
-const initialMaterials = [
-  {
-    id: 1,
-    title: "Data Structures & Algorithms",
-    description: "Trees, Graphs, Searching & Sorting",
-    type: "PDF",
-    size: "4.8 MB",
-    progress: 68,
-    lastStudied: "Today",
-    status: "Ready",
-    icon: "📘",
-    studyMode: "normal",
-    fileUrl: null,
-  },
-  {
-    id: 2,
-    title: "React Advanced Concepts",
-    description: "Hooks, Context API & Performance",
-    type: "PDF",
-    size: "3.2 MB",
-    progress: 45,
-    lastStudied: "Yesterday",
-    status: "Ready",
-    icon: "⚛️",
-    studyMode: "normal",
-    fileUrl: null,
-  },
-  {
-    id: 3,
-    title: "Database Management System",
-    description: "SQL, Normalization & Transactions",
-    type: "PDF",
-    size: "5.6 MB",
-    progress: 32,
-    lastStudied: "2 days ago",
-    status: "AI Ready",
-    icon: "🗄️",
-    studyMode: "exam",
-    fileUrl: null,
-  },
-  {
-    id: 4,
-    title: "Computer Networks",
-    description: "OSI Model, TCP/IP & Routing",
-    type: "PDF",
-    size: "6.1 MB",
-    progress: 12,
-    lastStudied: "5 days ago",
-    status: "Ready",
-    icon: "🌐",
-    studyMode: "viva",
-    fileUrl: null,
-  },
-];
+import api from "../../../services/api";
 
 /* =========================================================
    STUDY MODE CONFIG
@@ -97,6 +40,7 @@ const studyModes = [
     activeBg: "bg-[#6C63FF]/10",
     ring: "ring-[#6C63FF]/10",
   },
+
   {
     id: "exam",
     title: "Exam Mode",
@@ -108,6 +52,7 @@ const studyModes = [
     activeBg: "bg-[#00D1FF]/10",
     ring: "ring-[#00D1FF]/10",
   },
+
   {
     id: "viva",
     title: "Viva Mode",
@@ -126,17 +71,38 @@ const studyModes = [
 ========================================================= */
 
 const StudyMaterials = () => {
+  const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [materials, setMaterials] = useState(
-    initialMaterials
-  );
+  const [materials, setMaterials] = useState([]);
+  const [studyTimeHours, setStudyTimeHours] = useState(0);
 
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("recent");
+  const [modeFilter, setModeFilter] = useState("");
 
   const [isUploadOpen, setIsUploadOpen] = useState(false);
 
+  /* =====================================================
+     MATERIAL INPUT TYPE
+     
+     file = upload PDF/DOC/DOCX
+     text = paste raw text
+  ====================================================== */
+
+  const [inputType, setInputType] = useState("file");
+
+  /* =====================================================
+     FILE STATES
+  ====================================================== */
+
   const [selectedFile, setSelectedFile] = useState(null);
+
+  /* =====================================================
+     TEXT STATE
+  ====================================================== */
+
+  const [rawText, setRawText] = useState("");
 
   const [materialTitle, setMaterialTitle] = useState("");
 
@@ -156,12 +122,38 @@ const StudyMaterials = () => {
   const [error, setError] = useState("");
 
   /* =====================================================
-     NEW:
      SELECTED MATERIAL
   ====================================================== */
 
   const [selectedMaterial, setSelectedMaterial] =
     useState(null);
+
+  useEffect(() => {
+    let ignore = false;
+    Promise.all([
+      api.get("/materials", {
+        params: {
+          sort: sortBy,
+          mode: modeFilter || undefined,
+        },
+      }),
+      api.get("/dashboard").catch(() => null),
+    ])
+      .then(([matRes, dashRes]) => {
+        if (ignore) return;
+        setMaterials(matRes.data?.materials || []);
+        if (dashRes?.data?.stats) {
+          setStudyTimeHours(dashRes.data.stats.studyTimeHours || 0);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch materials:", err);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [sortBy, modeFilter]);
 
   /* =====================================================
      OPEN UPLOAD MODAL
@@ -169,9 +161,24 @@ const StudyMaterials = () => {
 
   const openUploadModal = () => {
     setIsUploadOpen(true);
+
     setError("");
+
     setUploadSuccess(false);
+
+    setInputType("file");
+
     setStudyMode("normal");
+
+    setSelectedFile(null);
+
+    setRawText("");
+
+    setMaterialTitle("");
+
+    setMaterialDescription("");
+
+    setUploadProgress(0);
   };
 
   /* =====================================================
@@ -185,11 +192,15 @@ const StudyMaterials = () => {
 
     setSelectedFile(null);
 
+    setRawText("");
+
     setMaterialTitle("");
 
     setMaterialDescription("");
 
     setStudyMode("normal");
+
+    setInputType("file");
 
     setUploadProgress(0);
 
@@ -197,8 +208,36 @@ const StudyMaterials = () => {
 
     setError("");
 
+    setIsDragging(false);
+
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  };
+
+  /* =====================================================
+     CHANGE INPUT TYPE
+  ====================================================== */
+
+  const handleInputTypeChange = (type) => {
+    if (isUploading) return;
+
+    setInputType(type);
+
+    setError("");
+
+    /*
+      Clear the other input when switching.
+    */
+
+    if (type === "file") {
+      setRawText("");
+    } else {
+      setSelectedFile(null);
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   };
 
@@ -259,6 +298,8 @@ const StudyMaterials = () => {
       return;
     }
 
+    setInputType("file");
+
     setSelectedFile(file);
 
     const fileName = file.name
@@ -271,7 +312,7 @@ const StudyMaterials = () => {
   };
 
   /* =====================================================
-     INPUT CHANGE
+     FILE INPUT CHANGE
   ====================================================== */
 
   const handleFileInput = (e) => {
@@ -289,6 +330,8 @@ const StudyMaterials = () => {
   const handleDragEnter = (e) => {
     e.preventDefault();
     e.stopPropagation();
+
+    if (inputType !== "file") return;
 
     setIsDragging(true);
   };
@@ -312,6 +355,8 @@ const StudyMaterials = () => {
     e.preventDefault();
     e.stopPropagation();
 
+    if (inputType !== "file") return;
+
     setIsDragging(true);
   };
 
@@ -324,6 +369,8 @@ const StudyMaterials = () => {
     e.stopPropagation();
 
     setIsDragging(false);
+
+    if (inputType !== "file") return;
 
     const file = e.dataTransfer.files?.[0];
 
@@ -378,27 +425,82 @@ const StudyMaterials = () => {
   ====================================================== */
 
   const getModeLabel = (mode) => {
-    if (mode === "exam") return "Exam Mode";
+    if (mode === "exam") {
+      return "Exam Mode";
+    }
 
-    if (mode === "viva") return "Viva Mode";
+    if (mode === "viva") {
+      return "Viva Mode";
+    }
 
     return "Normal Study";
   };
 
   /* =====================================================
-     UPLOAD MATERIAL
+     VALIDATE RAW TEXT
+  ====================================================== */
+
+  const validateRawText = () => {
+    if (!rawText.trim()) {
+      setError(
+        "Please paste some study material before processing."
+      );
+
+      return false;
+    }
+
+    /*
+      Minimum text validation.
+      
+      This prevents submitting accidental empty
+      or extremely short text.
+    */
+
+    if (rawText.trim().length < 20) {
+      setError(
+        "Please enter at least 20 characters of study material."
+      );
+
+      return false;
+    }
+
+    return true;
+  };
+
+  /* =====================================================
+     UPLOAD / PROCESS MATERIAL
   ====================================================== */
 
   const handleUpload = async () => {
     setError("");
 
-    if (!selectedFile) {
-      setError(
-        "Please select a study material first."
-      );
+    /* =====================================================
+       FILE VALIDATION
+    ====================================================== */
 
-      return;
+    if (inputType === "file") {
+      if (!selectedFile) {
+        setError(
+          "Please select a study material first."
+        );
+
+        return;
+      }
     }
+
+    /* =====================================================
+       TEXT VALIDATION
+    ====================================================== */
+
+    if (inputType === "text") {
+      if (!validateRawText()) {
+        return;
+      }
+    }
+
+    /* =====================================================
+       TITLE VALIDATION
+    ====================================================== */
 
     if (!materialTitle.trim()) {
       setError(
@@ -407,6 +509,10 @@ const StudyMaterials = () => {
 
       return;
     }
+
+    /* =====================================================
+       STUDY MODE VALIDATION
+    ====================================================== */
 
     if (!studyMode) {
       setError(
@@ -417,125 +523,83 @@ const StudyMaterials = () => {
     }
 
     setIsUploading(true);
+    setUploadProgress(10);
 
-    setUploadProgress(0);
+    try {
+      let response;
+      if (inputType === "file" && selectedFile) {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        formData.append("title", materialTitle.trim());
+        formData.append(
+          "description",
+          materialDescription.trim() || "Uploaded study material"
+        );
+        formData.append("studyMode", studyMode);
 
-    /*
-      -------------------------------------------------------
-      FRONTEND-ONLY UPLOAD
+        response = await api.post("/materials", formData, {
+          onUploadProgress: (progressEvent) => {
+            if (progressEvent.total) {
+              const pct = Math.min(
+                90,
+                Math.round((progressEvent.loaded * 90) / progressEvent.total)
+              );
+              setUploadProgress(pct);
+            }
+          },
+        });
+      } else {
+        setUploadProgress(50);
+        response = await api.post("/materials", {
+          title: materialTitle.trim(),
+          description:
+            materialDescription.trim() || "Pasted study material",
+          studyMode,
+          content: rawText.trim(),
+        });
+      }
 
-      Since there is currently no backend/Firebase Storage,
-      create a temporary browser URL for the uploaded file.
-
-      This URL allows us to preview the PDF inside the
-      Material Details modal.
-
-      IMPORTANT:
-      This will disappear after page refresh.
-      -------------------------------------------------------
-    */
-
-    const fileUrl = URL.createObjectURL(
-      selectedFile
-    );
-
-    const interval = setInterval(() => {
-      setUploadProgress((previous) => {
-        const next = previous + 10;
-
-        if (next >= 100) {
-          clearInterval(interval);
-
-          return 100;
-        }
-
-        return next;
-      });
-    }, 150);
-
-    setTimeout(() => {
-      clearInterval(interval);
-
-      const fileType =
-        getFileType(selectedFile);
-
-      const newMaterial = {
-        id: Date.now(),
-
-        title: materialTitle.trim(),
-
-        description:
-          materialDescription.trim() ||
-          "Uploaded study material",
-
-        type: fileType,
-
-        size: formatFileSize(
-          selectedFile.size
-        ),
-
-        progress: 0,
-
-        lastStudied: "Just now",
-
-        status: "AI Processing",
-
-        studyMode: studyMode,
-
-        icon:
-          fileType === "PDF"
-            ? "📄"
-            : "📚",
-
-        /*
-          IMPORTANT:
-          Store temporary browser URL.
-        */
-
-        fileUrl: fileUrl,
-
-        /*
-          Keep actual file reference.
-        */
-
-        file: selectedFile,
-      };
-
-      setMaterials((previous) => [
-        newMaterial,
-        ...previous,
-      ]);
+      const createdMaterial = response.data?.material;
+      if (createdMaterial) {
+        setMaterials((previous) => [createdMaterial, ...previous]);
+      }
 
       setUploadProgress(100);
-
       setIsUploading(false);
-
       setUploadSuccess(true);
 
       setTimeout(() => {
         setIsUploadOpen(false);
-
         setSelectedFile(null);
-
+        setRawText("");
         setMaterialTitle("");
-
         setMaterialDescription("");
-
         setStudyMode("normal");
-
+        setInputType("file");
         setUploadProgress(0);
-
         setUploadSuccess(false);
+        setIsDragging(false);
 
         if (fileInputRef.current) {
           fileInputRef.current.value = "";
         }
-      }, 1200);
-    }, 1700);
+      }, 900);
+    } catch (err) {
+      console.error("Upload material error:", err);
+      setIsUploading(false);
+      setUploadProgress(0);
+      setError(
+        err.response?.status === 413
+          ? "File is too large for serverless upload (max ~4.5 MB on Vercel). Try a smaller file or paste text."
+          : err.response?.data?.message ||
+              (!err.response
+                ? `Cannot reach backend server (${err.message || "Network Error"}).`
+                : "Failed to upload and process study material.")
+      );
+    }
   };
 
   /* =====================================================
-     NEW:
      OPEN MATERIAL
   ====================================================== */
 
@@ -544,7 +608,6 @@ const StudyMaterials = () => {
   };
 
   /* =====================================================
-     NEW:
      CLOSE MATERIAL DETAILS
   ====================================================== */
 
@@ -553,56 +616,47 @@ const StudyMaterials = () => {
   };
 
   /* =====================================================
-     NEW:
      CONTINUE STUDYING
   ====================================================== */
 
-  const handleContinueStudying = (material) => {
-    /*
-      For now there is no backend/AI learning page.
+  const handleContinueStudying = async (material) => {
+    try {
+      const res = await api.patch(`/materials/${material.id}/progress`, {
+        increment: 5,
+      });
+      const updated = res.data?.material;
+      if (updated) {
+        setMaterials((previous) =>
+          previous.map((item) => (item.id === updated.id ? updated : item))
+        );
+        setSelectedMaterial(updated);
+      }
+    } catch (err) {
+      console.error("Failed to update material progress:", err);
+    }
+  };
 
-      So we update the progress locally and keep the
-      material details modal open.
-
-      Later this button can navigate to:
-      /dashboard/study-materials/:id
-    */
-
+  const handleMaterialUpdated = (updatedMaterial) => {
     setMaterials((previous) =>
-      previous.map((item) => {
-        if (item.id !== material.id) {
-          return item;
-        }
-
-        return {
-          ...item,
-          progress:
-            item.progress < 100
-              ? Math.min(
-                  item.progress + 5,
-                  100
-                )
-              : 100,
-          lastStudied: "Just now",
-        };
-      })
+      previous.map((item) =>
+        item.id === updatedMaterial.id ? updatedMaterial : item
+      )
     );
+    setSelectedMaterial(updatedMaterial);
+  };
 
-    setSelectedMaterial((previous) => {
-      if (!previous) return previous;
-
-      return {
-        ...previous,
-        progress:
-          previous.progress < 100
-            ? Math.min(
-                previous.progress + 5,
-                100
-              )
-            : 100,
-        lastStudied: "Just now",
-      };
-    });
+  const handleDeleteMaterial = async (materialId) => {
+    try {
+      await api.delete(`/materials/${materialId}`);
+      setMaterials((previous) =>
+        previous.filter((item) => item.id !== materialId)
+      );
+      if (selectedMaterial?.id === materialId) {
+        setSelectedMaterial(null);
+      }
+    } catch (err) {
+      console.error("Failed to delete material:", err);
+    }
   };
 
   /* =====================================================
@@ -740,13 +794,11 @@ const StudyMaterials = () => {
                   sm:text-base
                 "
               >
-                Organize your study materials, learn from
-                your notes, and let AI turn them into
-                interactive learning content.
+                Organize your study materials, paste
+                your notes, upload documents, and let AI
+                turn them into interactive learning content.
               </p>
             </div>
-
-            {/* Upload Button */}
 
             <button
               type="button"
@@ -782,7 +834,7 @@ const StudyMaterials = () => {
                 "
               />
 
-              Upload Material
+              Add Material
             </button>
           </div>
         </motion.section>
@@ -813,7 +865,7 @@ const StudyMaterials = () => {
             iconBg="bg-[#00D1FF]/10"
             iconColor="text-[#22D3EE]"
             label="Currently Studying"
-            value="8"
+            value={materials.filter((m) => m.progress > 0 && m.progress < 100).length}
           />
 
           <MaterialStat
@@ -821,7 +873,7 @@ const StudyMaterials = () => {
             iconBg="bg-[#A855F7]/10"
             iconColor="text-[#C084FC]"
             label="AI Processed"
-            value="19"
+            value={materials.filter((m) => m.status === "AI Ready" || m.aiSummary).length}
           />
 
           <MaterialStat
@@ -829,7 +881,7 @@ const StudyMaterials = () => {
             iconBg="bg-emerald-500/10"
             iconColor="text-emerald-400"
             label="Study Time"
-            value="18.5h"
+            value={`${studyTimeHours}h`}
           />
         </section>
 
@@ -902,32 +954,9 @@ const StudyMaterials = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="
-                inline-flex
-                h-11
-                items-center
-                gap-2
-                rounded-xl
-                border
-                border-[var(--border-color)]
-                bg-[var(--bg-card)]
-                px-4
-                text-sm
-                font-medium
-                text-[var(--text-secondary)]
-                transition-all
-                hover:bg-[var(--bg-card-hover)]
-                hover:text-[var(--text-primary)]
-              "
-            >
-              <FiFilter size={16} />
-
-              <span>Filter</span>
-            </button>
-
             <select
+              value={modeFilter}
+              onChange={(e) => setModeFilter(e.target.value)}
               className="
                 h-11
                 rounded-xl
@@ -941,7 +970,29 @@ const StudyMaterials = () => {
                 transition
                 focus:border-[var(--primary)]/40
               "
-              defaultValue="recent"
+            >
+              <option value="">All Modes</option>
+              <option value="normal">Normal Study</option>
+              <option value="exam">Exam Mode</option>
+              <option value="viva">Viva Mode</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="
+                h-11
+                rounded-xl
+                border
+                border-[var(--border-color)]
+                bg-[var(--bg-card)]
+                px-3
+                text-sm
+                text-[var(--text-secondary)]
+                outline-none
+                transition
+                focus:border-[var(--primary)]/40
+              "
             >
               <option value="recent">
                 Recently added
@@ -1024,9 +1075,10 @@ const StudyMaterials = () => {
                 material={material}
                 index={index}
                 onClick={() =>
-                  handleMaterialClick(
-                    material
-                  )
+                  handleMaterialClick(material)
+                }
+                onDelete={() =>
+                  handleDeleteMaterial(material.id)
                 }
               />
             )
@@ -1085,7 +1137,7 @@ const StudyMaterials = () => {
                 group-hover:bg-[#6C63FF]/15
               "
             >
-              <FiUploadCloud size={24} />
+              <FiPlus size={24} />
             </div>
 
             <h3
@@ -1107,8 +1159,8 @@ const StudyMaterials = () => {
                 text-[var(--text-muted)]
               "
             >
-              Upload your notes, PDFs or study documents
-              and let AI help you understand them.
+              Upload a PDF, document, or paste your
+              notes directly.
             </p>
 
             <span
@@ -1119,7 +1171,7 @@ const StudyMaterials = () => {
                 text-[var(--primary)]
               "
             >
-              Upload file →
+              Add material →
             </span>
           </motion.button>
         </section>
@@ -1261,7 +1313,8 @@ const StudyMaterials = () => {
               >
                 AI can generate mode-based summaries,
                 explanations, quizzes, and practice
-                questions from your uploaded materials.
+                questions from your uploaded files or
+                pasted notes.
               </p>
             </div>
 
@@ -1292,8 +1345,8 @@ const StudyMaterials = () => {
       </div>
 
       {/* =====================================================
-          UPLOAD MATERIAL MODAL
-      ====================================================== */}
+          ADD MATERIAL MODAL
+      ===================================================== */}
 
       <AnimatePresence>
         {isUploadOpen && (
@@ -1387,7 +1440,7 @@ const StudyMaterials = () => {
                       text-[#8B83FF]
                     "
                   >
-                    <FiUploadCloud size={19} />
+                    <FiPlus size={19} />
                   </div>
 
                   <div>
@@ -1398,7 +1451,7 @@ const StudyMaterials = () => {
                         text-[var(--text-primary)]
                       "
                     >
-                      Upload Material
+                      Add Material
                     </h2>
 
                     <p
@@ -1408,7 +1461,7 @@ const StudyMaterials = () => {
                         text-[var(--text-muted)]
                       "
                     >
-                      Add a new study resource
+                      Upload a file or paste your notes
                     </p>
                   </div>
                 </div>
@@ -1442,7 +1495,9 @@ const StudyMaterials = () => {
 
               <div className="space-y-5 p-6 sm:p-7">
 
-                {/* Error */}
+                {/* =================================================
+                    ERROR
+                ================================================== */}
 
                 {error && (
                   <motion.div
@@ -1477,7 +1532,9 @@ const StudyMaterials = () => {
                   </motion.div>
                 )}
 
-                {/* Success */}
+                {/* =================================================
+                    SUCCESS
+                ================================================== */}
 
                 {uploadSuccess && (
                   <motion.div
@@ -1505,232 +1562,496 @@ const StudyMaterials = () => {
                   >
                     <FiCheckCircle size={16} />
 
-                    Material uploaded successfully!
+                    Material added successfully!
                   </motion.div>
                 )}
 
                 {/* =================================================
-                    DROPZONE
+                    INPUT TYPE SWITCHER
                 ================================================== */}
 
-                {!selectedFile ? (
-                  <div
-                    onDragEnter={handleDragEnter}
-                    onDragLeave={handleDragLeave}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
-                    onClick={() =>
-                      fileInputRef.current?.click()
-                    }
-                    className={`
-                      group
-                      cursor-pointer
-                      rounded-2xl
-                      border-2
-                      border-dashed
-                      p-8
-                      text-center
-                      transition-all
-                      duration-300
-                      sm:p-10
-
-                      ${
-                        isDragging
-                          ? "border-[#6C63FF] bg-[#6C63FF]/10"
-                          : "border-[var(--border-color)] hover:border-[#6C63FF]/40 hover:bg-[#6C63FF]/5"
-                      }
-                    `}
+                <div>
+                  <p
+                    className="
+                      mb-3
+                      text-xs
+                      font-semibold
+                      text-[var(--text-secondary)]
+                    "
                   >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".pdf,.doc,.docx"
-                      onChange={handleFileInput}
-                      className="hidden"
-                    />
-
-                    <div
-                      className="
-                        mx-auto
-                        flex
-                        h-16
-                        w-16
-                        items-center
-                        justify-center
-                        rounded-2xl
-                        bg-[#6C63FF]/10
-                        text-[#8B83FF]
-                        transition-all
-                        duration-300
-                        group-hover:scale-105
-                      "
-                    >
-                      <FiUploadCloud size={28} />
-                    </div>
-
-                    <h3
-                      className="
-                        mt-5
-                        text-sm
-                        font-semibold
-                        text-[var(--text-primary)]
-                      "
-                    >
-                      Drop your file here
-                    </h3>
-
-                    <p
-                      className="
-                        mt-2
-                        text-xs
-                        text-[var(--text-muted)]
-                      "
-                    >
-                      or click to browse from your computer
-                    </p>
-
-                    <div
-                      className="
-                        mt-4
-                        flex
-                        items-center
-                        justify-center
-                        gap-2
-                      "
-                    >
-                      <span
-                        className="
-                          rounded-md
-                          bg-red-500/10
-                          px-2
-                          py-1
-                          text-[10px]
-                          font-bold
-                          text-red-400
-                        "
-                      >
-                        PDF
-                      </span>
-
-                      <span
-                        className="
-                          rounded-md
-                          bg-[#6C63FF]/10
-                          px-2
-                          py-1
-                          text-[10px]
-                          font-bold
-                          text-[#9B94FF]
-                        "
-                      >
-                        DOC
-                      </span>
-
-                      <span
-                        className="
-                          rounded-md
-                          bg-[#00D1FF]/10
-                          px-2
-                          py-1
-                          text-[10px]
-                          font-bold
-                          text-[#22D3EE]
-                        "
-                      >
-                        DOCX
-                      </span>
-                    </div>
-
-                    <p
-                      className="
-                        mt-4
-                        text-[10px]
-                        text-[var(--text-muted)]
-                      "
-                    >
-                      Maximum file size: 20 MB
-                    </p>
-                  </div>
-                ) : (
-                  /* =================================================
-                     SELECTED FILE
-                  ================================================== */
+                    How do you want to add your material?
+                  </p>
 
                   <div
                     className="
-                      rounded-2xl
-                      border
-                      border-[var(--border-color)]
-                      bg-[var(--bg-primary)]
-                      p-4
+                      grid
+                      grid-cols-2
+                      gap-3
                     "
                   >
-                    <div className="flex items-center gap-3">
+                    {/* FILE OPTION */}
+
+                    <button
+                      type="button"
+                      disabled={isUploading}
+                      onClick={() =>
+                        handleInputTypeChange("file")
+                      }
+                      className={`
+                        group
+                        rounded-2xl
+                        border
+                        p-4
+                        text-left
+                        transition-all
+                        duration-300
+
+                        ${
+                          inputType === "file"
+                            ? "border-[#6C63FF]/50 bg-[#6C63FF]/10 ring-2 ring-[#6C63FF]/10"
+                            : "border-[var(--border-color)] bg-[var(--bg-primary)] hover:border-[#6C63FF]/30"
+                        }
+
+                        disabled:cursor-not-allowed
+                        disabled:opacity-60
+                      `}
+                    >
                       <div
                         className="
                           flex
-                          h-12
-                          w-12
-                          shrink-0
+                          h-10
+                          w-10
                           items-center
                           justify-center
                           rounded-xl
-                          bg-red-500/10
-                          text-red-400
+                          bg-[#6C63FF]/10
+                          text-[#8B83FF]
                         "
                       >
-                        <FiFile size={22} />
+                        <FiUploadCloud size={19} />
                       </div>
 
-                      <div className="min-w-0 flex-1">
-                        <p
+                      <p
+                        className="
+                          mt-3
+                          text-xs
+                          font-bold
+                          text-[var(--text-primary)]
+                        "
+                      >
+                        Upload File
+                      </p>
+
+                      <p
+                        className="
+                          mt-1
+                          text-[10px]
+                          leading-4
+                          text-[var(--text-muted)]
+                        "
+                      >
+                        PDF, DOC or DOCX
+                      </p>
+                    </button>
+
+                    {/* TEXT OPTION */}
+
+                    <button
+                      type="button"
+                      disabled={isUploading}
+                      onClick={() =>
+                        handleInputTypeChange("text")
+                      }
+                      className={`
+                        group
+                        rounded-2xl
+                        border
+                        p-4
+                        text-left
+                        transition-all
+                        duration-300
+
+                        ${
+                          inputType === "text"
+                            ? "border-[#00D1FF]/50 bg-[#00D1FF]/10 ring-2 ring-[#00D1FF]/10"
+                            : "border-[var(--border-color)] bg-[var(--bg-primary)] hover:border-[#00D1FF]/30"
+                        }
+
+                        disabled:cursor-not-allowed
+                        disabled:opacity-60
+                      `}
+                    >
+                      <div
+                        className="
+                          flex
+                          h-10
+                          w-10
+                          items-center
+                          justify-center
+                          rounded-xl
+                          bg-[#00D1FF]/10
+                          text-[#22D3EE]
+                        "
+                      >
+                        <FiEdit3 size={19} />
+                      </div>
+
+                      <p
+                        className="
+                          mt-3
+                          text-xs
+                          font-bold
+                          text-[var(--text-primary)]
+                        "
+                      >
+                        Paste Text
+                      </p>
+
+                      <p
+                        className="
+                          mt-1
+                          text-[10px]
+                          leading-4
+                          text-[var(--text-muted)]
+                        "
+                      >
+                        Paste your notes directly
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* =================================================
+                    FILE MODE
+                ================================================== */}
+
+                {inputType === "file" && (
+                  <>
+                    {!selectedFile ? (
+                      <div
+                        onDragEnter={handleDragEnter}
+                        onDragLeave={handleDragLeave}
+                        onDragOver={handleDragOver}
+                        onDrop={handleDrop}
+                        onClick={() =>
+                          fileInputRef.current?.click()
+                        }
+                        className={`
+                          group
+                          cursor-pointer
+                          rounded-2xl
+                          border-2
+                          border-dashed
+                          p-8
+                          text-center
+                          transition-all
+                          duration-300
+                          sm:p-10
+
+                          ${
+                            isDragging
+                              ? "border-[#6C63FF] bg-[#6C63FF]/10"
+                              : "border-[var(--border-color)] hover:border-[#6C63FF]/40 hover:bg-[#6C63FF]/5"
+                          }
+                        `}
+                      >
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".pdf,.doc,.docx"
+                          onChange={handleFileInput}
+                          className="hidden"
+                        />
+
+                        <div
                           className="
-                            truncate
+                            mx-auto
+                            flex
+                            h-16
+                            w-16
+                            items-center
+                            justify-center
+                            rounded-2xl
+                            bg-[#6C63FF]/10
+                            text-[#8B83FF]
+                            transition-all
+                            duration-300
+                            group-hover:scale-105
+                          "
+                        >
+                          <FiUploadCloud size={28} />
+                        </div>
+
+                        <h3
+                          className="
+                            mt-5
                             text-sm
                             font-semibold
                             text-[var(--text-primary)]
                           "
                         >
-                          {selectedFile.name}
-                        </p>
+                          Drop your file here
+                        </h3>
 
                         <p
                           className="
-                            mt-1
+                            mt-2
                             text-xs
                             text-[var(--text-muted)]
                           "
                         >
-                          {getFileType(selectedFile)} •{" "}
-                          {formatFileSize(
-                            selectedFile.size
-                          )}
+                          or click to browse from your computer
+                        </p>
+
+                        <div
+                          className="
+                            mt-4
+                            flex
+                            items-center
+                            justify-center
+                            gap-2
+                          "
+                        >
+                          <span
+                            className="
+                              rounded-md
+                              bg-red-500/10
+                              px-2
+                              py-1
+                              text-[10px]
+                              font-bold
+                              text-red-400
+                            "
+                          >
+                            PDF
+                          </span>
+
+                          <span
+                            className="
+                              rounded-md
+                              bg-[#6C63FF]/10
+                              px-2
+                              py-1
+                              text-[10px]
+                              font-bold
+                              text-[#9B94FF]
+                            "
+                          >
+                            DOC
+                          </span>
+
+                          <span
+                            className="
+                              rounded-md
+                              bg-[#00D1FF]/10
+                              px-2
+                              py-1
+                              text-[10px]
+                              font-bold
+                              text-[#22D3EE]
+                            "
+                          >
+                            DOCX
+                          </span>
+                        </div>
+
+                        <p
+                          className="
+                            mt-4
+                            text-[10px]
+                            text-[var(--text-muted)]
+                          "
+                        >
+                          Maximum file size: 20 MB
+                        </p>
+                      </div>
+                    ) : (
+                      /* =================================================
+                         SELECTED FILE
+                      ================================================== */
+
+                      <div
+                        className="
+                          rounded-2xl
+                          border
+                          border-[var(--border-color)]
+                          bg-[var(--bg-primary)]
+                          p-4
+                        "
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="
+                              flex
+                              h-12
+                              w-12
+                              shrink-0
+                              items-center
+                              justify-center
+                              rounded-xl
+                              bg-red-500/10
+                              text-red-400
+                            "
+                          >
+                            <FiFile size={22} />
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className="
+                                truncate
+                                text-sm
+                                font-semibold
+                                text-[var(--text-primary)]
+                              "
+                            >
+                              {selectedFile.name}
+                            </p>
+
+                            <p
+                              className="
+                                mt-1
+                                text-xs
+                                text-[var(--text-muted)]
+                              "
+                            >
+                              {getFileType(selectedFile)} •{" "}
+                              {formatFileSize(
+                                selectedFile.size
+                              )}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={
+                              removeSelectedFile
+                            }
+                            disabled={isUploading}
+                            className="
+                              flex
+                              h-9
+                              w-9
+                              shrink-0
+                              items-center
+                              justify-center
+                              rounded-xl
+                              text-[var(--text-muted)]
+                              transition
+                              hover:bg-red-500/10
+                              hover:text-red-400
+                              disabled:opacity-50
+                            "
+                          >
+                            <FiTrash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* =================================================
+                    RAW TEXT MODE
+                ================================================== */}
+
+                {inputType === "text" && (
+                  <div>
+                    <div className="mb-3 flex items-center justify-between">
+                      <div>
+                        <label
+                          htmlFor="rawText"
+                          className="
+                            block
+                            text-xs
+                            font-semibold
+                            text-[var(--text-secondary)]
+                          "
+                        >
+                          Paste your study material
+                        </label>
+
+                        <p
+                          className="
+                            mt-1
+                            text-[10px]
+                            text-[var(--text-muted)]
+                          "
+                        >
+                          Copy your notes, lecture content,
+                          textbook text, or any study material
+                          and paste it here.
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={
-                          removeSelectedFile
+                      <FiClipboard
+                        size={18}
+                        className="text-[#22D3EE]"
+                      />
+                    </div>
+
+                    <textarea
+                      id="rawText"
+                      rows={10}
+                      value={rawText}
+                      onChange={(e) => {
+                        setRawText(e.target.value);
+
+                        if (error) {
+                          setError("");
                         }
-                        disabled={isUploading}
+                      }}
+                      placeholder={`Paste your study material here...
+
+Example:
+
+Binary Search is an efficient searching algorithm used on sorted arrays. It works by repeatedly dividing the search interval in half...`}
+                      disabled={isUploading}
+                      className="
+                        w-full
+                        resize-none
+                        rounded-2xl
+                        border
+                        border-[var(--border-color)]
+                        bg-[var(--bg-primary)]
+                        px-4
+                        py-4
+                        text-sm
+                        leading-6
+                        text-[var(--text-primary)]
+                        outline-none
+                        placeholder:text-[var(--text-muted)]
+                        transition-all
+                        duration-300
+                        focus:border-[#00D1FF]/40
+                        focus:ring-4
+                        focus:ring-[#00D1FF]/10
+                        disabled:cursor-not-allowed
+                        disabled:opacity-60
+                      "
+                    />
+
+                    <div className="mt-2 flex items-center justify-between">
+                      <span
                         className="
-                          flex
-                          h-9
-                          w-9
-                          shrink-0
-                          items-center
-                          justify-center
-                          rounded-xl
+                          text-[10px]
                           text-[var(--text-muted)]
-                          transition
-                          hover:bg-red-500/10
-                          hover:text-red-400
-                          disabled:opacity-50
                         "
                       >
-                        <FiTrash2 size={16} />
-                      </button>
+                        {rawText.length} characters
+                      </span>
+
+                      <span
+                        className="
+                          text-[10px]
+                          text-[var(--text-muted)]
+                        "
+                      >
+                        {rawText.trim()
+                          ? rawText.trim().split(/\s+/).length
+                          : 0}{" "}
+                        words
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1875,8 +2196,8 @@ const StudyMaterials = () => {
                         text-[var(--text-muted)]
                       "
                     >
-                      Choose how AI should analyze and summarize
-                      your material.
+                      Choose how AI should analyze and
+                      summarize your material.
                     </p>
                   </div>
 
@@ -1884,8 +2205,7 @@ const StudyMaterials = () => {
                     {studyModes.map(
                       (mode) => {
                         const isSelected =
-                          studyMode ===
-                          mode.id;
+                          studyMode === mode.id;
 
                         return (
                           <motion.button
@@ -1907,9 +2227,7 @@ const StudyMaterials = () => {
                                 mode.id
                               )
                             }
-                            disabled={
-                              isUploading
-                            }
+                            disabled={isUploading}
                             className={`
                               rounded-2xl
                               border
@@ -1974,9 +2292,7 @@ const StudyMaterials = () => {
                                 text-[var(--text-muted)]
                               "
                             >
-                              {
-                                mode.description
-                              }
+                              {mode.description}
                             </p>
                           </motion.button>
                         );
@@ -2034,10 +2350,7 @@ const StudyMaterials = () => {
                         text-[var(--text-primary)]
                       "
                     >
-                      {getModeLabel(
-                        studyMode
-                      )}{" "}
-                      selected
+                      {getModeLabel(studyMode)} selected
                     </p>
 
                     <p
@@ -2048,16 +2361,13 @@ const StudyMaterials = () => {
                         text-[var(--text-muted)]
                       "
                     >
-                      {studyMode ===
-                        "normal" &&
+                      {studyMode === "normal" &&
                         "AI will create a concise and easy-to-understand summary of your material."}
 
-                      {studyMode ===
-                        "exam" &&
+                      {studyMode === "exam" &&
                         "AI will focus on important concepts, definitions, key points, and exam-relevant information."}
 
-                      {studyMode ===
-                        "viva" &&
+                      {studyMode === "viva" &&
                         "AI will focus on core concepts, short explanations, important viva questions, and answers."}
                     </p>
                   </div>
@@ -2114,15 +2424,15 @@ const StudyMaterials = () => {
                         text-[var(--text-muted)]
                       "
                     >
-                      After uploading, AI will analyze your
-                      material according to the selected study
-                      mode and prepare it for learning.
+                      After adding your material, AI can
+                      analyze it according to the selected
+                      study mode and prepare it for learning.
                     </p>
                   </div>
                 </div>
 
                 {/* =================================================
-                    UPLOAD PROGRESS
+                    PROCESSING PROGRESS
                 ================================================== */}
 
                 {isUploading && (
@@ -2136,9 +2446,7 @@ const StudyMaterials = () => {
                         "
                       >
                         Processing in{" "}
-                        {getModeLabel(
-                          studyMode
-                        )}
+                        {getModeLabel(studyMode)}
                         ...
                       </span>
 
@@ -2229,9 +2537,12 @@ const StudyMaterials = () => {
                   onClick={handleUpload}
                   disabled={
                     isUploading ||
-                    !selectedFile ||
                     !materialTitle.trim() ||
-                    !studyMode
+                    !studyMode ||
+                    (inputType === "file" &&
+                      !selectedFile) ||
+                    (inputType === "text" &&
+                      !rawText.trim())
                   }
                   className="
                     inline-flex
@@ -2273,9 +2584,15 @@ const StudyMaterials = () => {
                     </>
                   ) : (
                     <>
-                      <FiUploadCloud size={17} />
+                      {inputType === "file" ? (
+                        <FiUploadCloud size={17} />
+                      ) : (
+                        <FiEdit3 size={17} />
+                      )}
 
-                      Upload & Process
+                      {inputType === "file"
+                        ? "Upload & Process"
+                        : "Add & Process"}
                     </>
                   )}
                 </button>
@@ -2293,12 +2610,17 @@ const StudyMaterials = () => {
         {selectedMaterial && (
           <MaterialDetailsModal
             material={selectedMaterial}
-            onClose={
-              closeMaterialDetails
-            }
-            onContinue={
-              handleContinueStudying
-            }
+            onClose={closeMaterialDetails}
+            onContinue={handleContinueStudying}
+            onMaterialUpdated={handleMaterialUpdated}
+            onAskTutor={(mat) => {
+              closeMaterialDetails();
+              navigate(`/dashboard/ai-tutor?materialId=${mat.id}`);
+            }}
+            onGenerateQuiz={(mat) => {
+              closeMaterialDetails();
+              navigate(`/dashboard/quizzes?materialId=${mat.id}`);
+            }}
           />
         )}
       </AnimatePresence>
@@ -2374,6 +2696,7 @@ const MaterialCard = ({
   material,
   index,
   onClick,
+  onDelete,
 }) => {
   const getModeLabel = (mode) => {
     if (mode === "exam") {
@@ -2460,17 +2783,12 @@ const MaterialCard = ({
             {material.icon}
           </div>
 
-          {/* More button */}
-
           <button
             type="button"
+            title="Delete material"
             onClick={(e) => {
-              /*
-                Prevent card click when clicking
-                the three-dot button.
-              */
-
               e.stopPropagation();
+              onDelete?.();
             }}
             className="
               flex
@@ -2481,11 +2799,11 @@ const MaterialCard = ({
               rounded-lg
               text-[var(--text-muted)]
               transition
-              hover:bg-[var(--bg-card-hover)]
-              hover:text-[var(--text-primary)]
+              hover:bg-red-500/10
+              hover:text-red-400
             "
           >
-            <FiMoreHorizontal size={18} />
+            <FiTrash2 size={16} />
           </button>
         </div>
 
@@ -2529,7 +2847,9 @@ const MaterialCard = ({
                   ? "bg-red-500/10 text-red-400"
                   : material.type === "DOC"
                     ? "bg-[#6C63FF]/10 text-[#9B94FF]"
-                    : "bg-[#00D1FF]/10 text-[#22D3EE]"
+                    : material.type === "DOCX"
+                      ? "bg-[#00D1FF]/10 text-[#22D3EE]"
+                      : "bg-emerald-500/10 text-emerald-400"
               }
             `}
           >
@@ -2576,34 +2896,27 @@ const MaterialCard = ({
               font-semibold
 
               ${
-                material.studyMode ===
-                "exam"
+                material.studyMode === "exam"
                   ? "bg-[#00D1FF]/10 text-[#22D3EE]"
-                  : material.studyMode ===
-                      "viva"
+                  : material.studyMode === "viva"
                     ? "bg-[#A855F7]/10 text-[#C084FC]"
                     : "bg-[#6C63FF]/10 text-[#9B94FF]"
               }
             `}
           >
-            {material.studyMode ===
-              "exam" && (
+            {material.studyMode === "exam" && (
               <FiTarget size={11} />
             )}
 
-            {material.studyMode ===
-              "viva" && (
+            {material.studyMode === "viva" && (
               <FiMic size={11} />
             )}
 
-            {material.studyMode ===
-              "normal" && (
+            {material.studyMode === "normal" && (
               <FiBookOpen size={11} />
             )}
 
-            {getModeLabel(
-              material.studyMode
-            )}
+            {getModeLabel(material.studyMode)}
           </span>
         </div>
       </div>
@@ -2659,8 +2972,7 @@ const MaterialCard = ({
             }}
             transition={{
               duration: 0.8,
-              delay:
-                index * 0.08 + 0.2,
+              delay: index * 0.08 + 0.2,
             }}
             className="
               h-full

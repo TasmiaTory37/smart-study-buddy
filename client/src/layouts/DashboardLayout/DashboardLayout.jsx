@@ -22,6 +22,7 @@ import {
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { auth } from "../../firebase/firebase";
+import api from "../../services/api";
 
 const DashboardLayout = () => {
   const navigate = useNavigate();
@@ -42,6 +43,12 @@ const DashboardLayout = () => {
       }
 
       setUser(currentUser);
+      api
+        .post("/auth/sync", {
+          name: currentUser.displayName,
+          photoURL: currentUser.photoURL,
+        })
+        .catch(() => {});
     });
 
     return () => unsubscribe();

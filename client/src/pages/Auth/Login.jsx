@@ -21,6 +21,7 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import { auth } from "../../firebase/firebase";
+import api from "../../services/api";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -65,6 +66,13 @@ const Login = () => {
       const user = userCredential.user;
 
       console.log("Login successful:", user);
+
+      await api
+        .post("/auth/sync", {
+          name: user.displayName,
+          photoURL: user.photoURL,
+        })
+        .catch(() => {});
 
       // Redirect to Dashboard
       navigate("/dashboard");
@@ -135,6 +143,13 @@ const Login = () => {
       const user = result.user;
 
       console.log("Google login successful:", user);
+
+      await api
+        .post("/auth/sync", {
+          name: user.displayName,
+          photoURL: user.photoURL,
+        })
+        .catch(() => {});
 
       // Redirect to Dashboard
       navigate("/dashboard");

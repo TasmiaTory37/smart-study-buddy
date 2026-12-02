@@ -189,7 +189,7 @@ const Progress = () => {
                   <motion.div
                     initial={{ height: 0 }}
                     animate={{ height: `${Math.max(item.value, 4)}%` }}
-                    transition={{ duration: 0.7 }}
+                    transition={{ duration: 0.25 }}
                     className="w-full rounded-t-xl bg-gradient-to-t from-[#6C63FF] to-[#00D1FF] opacity-80"
                   />
                 </div>
@@ -260,12 +260,12 @@ const Progress = () => {
 
         {subjects.length > 0 ? (
           <div className="mt-7 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {subjects.map((subject, index) => (
+            {subjects.map((subject) => (
               <motion.div
                 key={subject.id || subject.name}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.08 }}
+                transition={{ duration: 0.15 }}
               >
                 <div className="mb-2 flex items-center justify-between">
                   <span className="truncate text-sm font-semibold">
@@ -280,7 +280,7 @@ const Progress = () => {
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${subject.progress}%` }}
-                    transition={{ duration: 0.8 }}
+                    transition={{ duration: 0.25 }}
                     className={`h-full rounded-full bg-gradient-to-r ${subject.color}`}
                   />
                 </div>

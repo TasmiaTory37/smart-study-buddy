@@ -577,12 +577,12 @@ const Quizzes = () => {
 
         {filteredQuizzes.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {filteredQuizzes.map((quiz, index) => (
+            {filteredQuizzes.map((quiz) => (
               <motion.div
                 key={quiz.id}
-                initial={{ opacity: 0, y: 15 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
+                transition={{ duration: 0.15 }}
                 whileHover={{ y: -2 }}
                 className="rounded-2xl border border-[var(--border-color)] p-5 transition hover:border-[#6C63FF]/30 hover:bg-[var(--bg-card-hover)]"
               >

@@ -26,7 +26,7 @@ import api from "../../services/api";
 const DashboardLayout = () => {
   const navigate = useNavigate();
 
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => auth.currentUser);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -35,6 +35,8 @@ const DashboardLayout = () => {
   // =====================================================
 
   useEffect(() => {
+    let prefetchTimer = null;
+
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (!currentUser) {
         navigate("/login");
@@ -42,68 +44,87 @@ const DashboardLayout = () => {
       }
 
       setUser(currentUser);
-      api
-        .post("/auth/sync", {
-          name: currentUser.displayName,
-          photoURL: currentUser.photoURL,
-        })
-        .catch(() => {});
 
-      // Warm serverless function and cache workspace data so pages open instantly
-      api
-        .get("/materials", { params: { sort: "recent" } })
-        .then((res) => {
-          const list = res.data?.materials;
-          if (Array.isArray(list)) {
-            localStorage.setItem(
-              `ssb_materials_${currentUser.uid}`,
-              JSON.stringify(list)
-            );
-          }
-        })
-        .catch(() => {});
+      // Sync once per session to avoid extra DB writes on every refresh
+      const syncKey = `ssb_synced_${currentUser.uid}`;
+      if (!sessionStorage.getItem(syncKey)) {
+        sessionStorage.setItem(syncKey, "1");
+        api
+          .post("/auth/sync", {
+            name: currentUser.displayName,
+            photoURL: currentUser.photoURL,
+          })
+          .catch(() => {
+            sessionStorage.removeItem(syncKey);
+          });
+      }
 
-      api
-        .get("/quizzes")
-        .then((res) => {
-          if (res.data?.quizzes) {
-            localStorage.setItem(
-              `ssb_quizzes_${currentUser.uid}`,
-              JSON.stringify({
-                quizzes: res.data.quizzes,
-                stats: res.data.stats,
-              })
-            );
-          }
-        })
-        .catch(() => {});
-
-      api
-        .get("/progress")
-        .then((res) => {
-          if (res.data) {
-            localStorage.setItem(
-              `ssb_progress_${currentUser.uid}`,
-              JSON.stringify(res.data)
-            );
-          }
-        })
-        .catch(() => {});
-
-      api
-        .get("/dashboard")
-        .then((res) => {
-          if (res.data) {
-            localStorage.setItem(
-              `ssb_dashboard_${currentUser.uid}`,
-              JSON.stringify(res.data)
-            );
-          }
-        })
-        .catch(() => {});
+      // Delay background prefetch slightly so the active page's own API call runs first
+      prefetchTimer = setTimeout(() => {
+        const path = window.location.pathname;
+        if (!path.includes("/materials")) {
+          api
+            .get("/materials", { params: { sort: "recent" } })
+            .then((res) => {
+              const list = res.data?.materials;
+              if (Array.isArray(list)) {
+                localStorage.setItem(
+                  `ssb_materials_${currentUser.uid}`,
+                  JSON.stringify(list)
+                );
+              }
+            })
+            .catch(() => {});
+        }
+        if (!path.includes("/quizzes")) {
+          api
+            .get("/quizzes")
+            .then((res) => {
+              if (res.data?.quizzes) {
+                localStorage.setItem(
+                  `ssb_quizzes_${currentUser.uid}`,
+                  JSON.stringify({
+                    quizzes: res.data.quizzes,
+                    stats: res.data.stats,
+                  })
+                );
+              }
+            })
+            .catch(() => {});
+        }
+        if (!path.includes("/progress")) {
+          api
+            .get("/progress")
+            .then((res) => {
+              if (res.data) {
+                localStorage.setItem(
+                  `ssb_progress_${currentUser.uid}`,
+                  JSON.stringify(res.data)
+                );
+              }
+            })
+            .catch(() => {});
+        }
+        if (path !== "/dashboard") {
+          api
+            .get("/dashboard")
+            .then((res) => {
+              if (res.data) {
+                localStorage.setItem(
+                  `ssb_dashboard_${currentUser.uid}`,
+                  JSON.stringify(res.data)
+                );
+              }
+            })
+            .catch(() => {});
+        }
+      }, 600);
     });
 
-    return () => unsubscribe();
+    return () => {
+      if (prefetchTimer) clearTimeout(prefetchTimer);
+      unsubscribe();
+    };
   }, [navigate]);
 
   // =====================================================

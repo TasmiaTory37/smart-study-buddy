@@ -194,13 +194,22 @@ router.patch("/:id/progress", async (req, res, next) => {
       return res.status(404).json({ message: "Material not found." });
     }
 
-    const { progress, increment = 5 } = req.body || {};
+    const { progress, increment, durationMinutes = 10 } = req.body || {};
+    const safeMinutes = Math.min(
+      240,
+      Math.max(1, Math.round(Number(durationMinutes) || 10))
+    );
+    const resolvedIncrement =
+      typeof increment === "number" && !Number.isNaN(increment)
+        ? Math.max(1, Math.round(increment))
+        : Math.min(25, Math.max(5, Math.round(safeMinutes / 2) || 5));
+
     if (typeof progress === "number" && !Number.isNaN(progress)) {
       material.progress = Math.min(100, Math.max(0, Math.round(progress)));
     } else {
       material.progress = Math.min(
         100,
-        (material.progress || 0) + Math.max(1, Number(increment) || 5)
+        (material.progress || 0) + resolvedIncrement
       );
     }
 
@@ -212,11 +221,14 @@ router.patch("/:id/progress", async (req, res, next) => {
       type: "study",
       icon: "📖",
       title: `Studied ${material.title}`,
-      badge: `${material.progress}%`,
-      durationMinutes: 10,
+      badge: `${safeMinutes} min • ${material.progress}%`,
+      durationMinutes: safeMinutes,
     });
 
-    res.json({ material: serializeMaterial(material) });
+    res.json({
+      material: serializeMaterial(material),
+      loggedMinutes: safeMinutes,
+    });
   } catch (error) {
     next(error);
   }

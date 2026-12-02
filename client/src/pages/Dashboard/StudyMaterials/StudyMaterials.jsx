@@ -680,10 +680,10 @@ const StudyMaterials = () => {
      CONTINUE STUDYING
   ====================================================== */
 
-  const handleContinueStudying = async (material) => {
+  const handleContinueStudying = async (material, durationMinutes = 10) => {
     try {
       const res = await api.patch(`/materials/${material.id}/progress`, {
-        increment: 5,
+        durationMinutes,
       });
       const updated = res.data?.material;
       if (updated) {
@@ -696,7 +696,10 @@ const StudyMaterials = () => {
         });
         setSelectedMaterial(updated);
         refreshWorkspaceProgressCaches();
-        return updated;
+        return {
+          material: updated,
+          loggedMinutes: res.data?.loggedMinutes ?? durationMinutes,
+        };
       }
     } catch (err) {
       console.error("Failed to update material progress:", err);

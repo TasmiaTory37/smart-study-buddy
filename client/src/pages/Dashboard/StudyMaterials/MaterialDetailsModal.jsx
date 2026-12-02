@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 import {
@@ -17,8 +17,21 @@ import {
   FiMessageCircle,
   FiRefreshCw,
   FiDownload,
+  FiPause,
+  FiPlay,
+  FiSquare,
 } from "react-icons/fi";
 import api from "../../../services/api";
+
+function formatElapsed(totalSeconds) {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 const MaterialDetailsModal = ({
   material,
@@ -32,9 +45,20 @@ const MaterialDetailsModal = ({
   const [updatingProgress, setUpdatingProgress] = useState(false);
   const [progressNotice, setProgressNotice] = useState("");
   const [previewTab, setPreviewTab] = useState("pdf");
+  const [timerStarted, setTimerStarted] = useState(false);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [selectedMode, setSelectedMode] = useState(
     material?.studyMode || "normal"
   );
+
+  useEffect(() => {
+    if (!timerRunning) return undefined;
+    const interval = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [timerRunning]);
 
   if (!material) return null;
 
@@ -1269,71 +1293,127 @@ const MaterialDetailsModal = ({
               )}
 
               {/* =================================================
-                  CONTINUE STUDYING
+                  LIVE STUDY TIMER / CONTINUE STUDYING
               ================================================== */}
 
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  disabled={updatingProgress}
-                  onClick={async () => {
-                    if (updatingProgress) return;
-                    setUpdatingProgress(true);
-                    setProgressNotice("");
-                    try {
-                      const updated = await onContinue(material);
-                      const newPct =
-                        updated?.progress ??
-                        Math.min(100, (material.progress || 0) + 5);
-                      setProgressNotice(
-                        `Progress saved: ${newPct}% (+10 min study time logged)`
-                      );
-                    } finally {
-                      setUpdatingProgress(false);
-                    }
-                  }}
-                  className="
-                    group
-                    flex
-                    w-full
-                    items-center
-                    justify-center
-                    gap-2
-                    rounded-xl
-                    bg-[var(--primary)]
-                    px-5
-                    py-3.5
-                    text-sm
-                    font-semibold
-                    text-white
-                    shadow-lg
-                    shadow-[var(--primary)]/20
-                    transition-all
-                    duration-300
-                    hover:-translate-y-0.5
-                    hover:bg-[var(--primary-hover)]
-                    hover:shadow-xl
-                    disabled:cursor-not-allowed
-                    disabled:opacity-60
-                  "
-                >
-                  <FiBookOpen size={17} />
-
-                  {updatingProgress
-                    ? "Saving progress..."
-                    : material.progress >= 100
-                      ? "Completed (100%)"
-                      : `Continue Studying (${material.progress || 0}%)`}
-
-                  <FiArrowRight
-                    size={16}
+              <div className="space-y-2.5">
+                {!timerStarted ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProgressNotice("");
+                      setElapsedSeconds(0);
+                      setTimerStarted(true);
+                      setTimerRunning(true);
+                    }}
                     className="
-                      transition-transform
+                      group
+                      flex
+                      w-full
+                      items-center
+                      justify-center
+                      gap-2
+                      rounded-xl
+                      bg-[var(--primary)]
+                      px-5
+                      py-3.5
+                      text-sm
+                      font-semibold
+                      text-white
+                      shadow-lg
+                      shadow-[var(--primary)]/20
+                      transition-all
                       duration-300
-                      group-hover:translate-x-1
+                      hover:-translate-y-0.5
+                      hover:bg-[var(--primary-hover)]
+                      hover:shadow-xl
                     "
-                  />
-                </button>
+                  >
+                    <FiPlay size={16} />
+                    {material.progress >= 100
+                      ? "Start Review Session (100%)"
+                      : `Start Study Session (${material.progress || 0}%)`}
+                    <FiArrowRight
+                      size={16}
+                      className="transition-transform duration-300 group-hover:translate-x-1"
+                    />
+                  </button>
+                ) : (
+                  <div className="rounded-2xl border border-[#6C63FF]/30 bg-[#6C63FF]/10 p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            timerRunning
+                              ? "animate-pulse bg-emerald-400"
+                              : "bg-amber-400"
+                          }`}
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {timerRunning ? "Studying live..." : "Paused"}
+                        </span>
+                      </div>
+                      <span className="font-mono text-lg font-bold text-[var(--primary)]">
+                        {formatElapsed(elapsedSeconds)}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingProgress}
+                        onClick={() => setTimerRunning((prev) => !prev)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-card-hover)]"
+                      >
+                        {timerRunning ? (
+                          <>
+                            <FiPause size={13} />
+                            Pause
+                          </>
+                        ) : (
+                          <>
+                            <FiPlay size={13} />
+                            Resume
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={updatingProgress}
+                        onClick={async () => {
+                          if (updatingProgress) return;
+                          setTimerRunning(false);
+                          setUpdatingProgress(true);
+                          setProgressNotice("");
+                          const mins = Math.max(
+                            1,
+                            Math.round(elapsedSeconds / 60)
+                          );
+                          try {
+                            const result = await onContinue(material, mins);
+                            const updatedMat = result?.material;
+                            const loggedMins = result?.loggedMinutes ?? mins;
+                            const newPct =
+                              updatedMat?.progress ??
+                              Math.min(100, (material.progress || 0) + 5);
+                            setTimerStarted(false);
+                            setElapsedSeconds(0);
+                            setProgressNotice(
+                              `Session saved: +${loggedMins} min logged • Progress ${newPct}%`
+                            );
+                          } finally {
+                            setUpdatingProgress(false);
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-60"
+                      >
+                        <FiSquare size={12} />
+                        {updatingProgress ? "Saving..." : "Finish & Save"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {progressNotice && (
                   <p className="flex items-center justify-center gap-1.5 text-center text-xs font-medium text-emerald-400">

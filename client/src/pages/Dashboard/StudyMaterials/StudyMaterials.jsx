@@ -23,6 +23,29 @@ import {
 
 import MaterialDetailsModal from "./MaterialDetailsModal";
 import api from "../../../services/api";
+import { auth } from "../../../firebase/firebase";
+
+const getMaterialsCacheKey = () =>
+  `ssb_materials_${auth.currentUser?.uid || "default"}`;
+
+const readCachedMaterials = () => {
+  try {
+    const raw = localStorage.getItem(getMaterialsCacheKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedMaterials = (list) => {
+  try {
+    localStorage.setItem(getMaterialsCacheKey(), JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
 
 /* =========================================================
    STUDY MODE CONFIG
@@ -74,7 +97,8 @@ const StudyMaterials = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [materials, setMaterials] = useState([]);
+  const [materials, setMaterials] = useState(() => readCachedMaterials() || []);
+  const [isLoading, setIsLoading] = useState(() => !readCachedMaterials());
   const [studyTimeHours, setStudyTimeHours] = useState(0);
 
   const [search, setSearch] = useState("");
@@ -141,13 +165,20 @@ const StudyMaterials = () => {
     ])
       .then(([matRes, dashRes]) => {
         if (ignore) return;
-        setMaterials(matRes.data?.materials || []);
+        const fetched = matRes.data?.materials || [];
+        setMaterials(fetched);
+        if (!sortBy || sortBy === "recent") {
+          if (!modeFilter) writeCachedMaterials(fetched);
+        }
         if (dashRes?.data?.stats) {
           setStudyTimeHours(dashRes.data.stats.studyTimeHours || 0);
         }
       })
       .catch((err) => {
         console.error("Failed to fetch materials:", err);
+      })
+      .finally(() => {
+        if (!ignore) setIsLoading(false);
       });
 
     return () => {
@@ -561,7 +592,11 @@ const StudyMaterials = () => {
 
       const createdMaterial = response.data?.material;
       if (createdMaterial) {
-        setMaterials((previous) => [createdMaterial, ...previous]);
+        setMaterials((previous) => {
+          const next = [createdMaterial, ...previous];
+          writeCachedMaterials(next);
+          return next;
+        });
       }
 
       setUploadProgress(100);
@@ -603,8 +638,25 @@ const StudyMaterials = () => {
      OPEN MATERIAL
   ====================================================== */
 
-  const handleMaterialClick = (material) => {
+  const handleMaterialClick = async (material) => {
     setSelectedMaterial(material);
+    if (!material.aiSummary && !material.content) {
+      try {
+        const res = await api.get(`/materials/${material.id}`);
+        if (res.data?.material) {
+          setSelectedMaterial((current) =>
+            current?.id === material.id ? res.data.material : current
+          );
+          setMaterials((previous) =>
+            previous.map((item) =>
+              item.id === material.id ? res.data.material : item
+            )
+          );
+        }
+      } catch (err) {
+        console.error("Failed to load material details:", err);
+      }
+    }
   };
 
   /* =====================================================
@@ -648,9 +700,11 @@ const StudyMaterials = () => {
   const handleDeleteMaterial = async (materialId) => {
     try {
       await api.delete(`/materials/${materialId}`);
-      setMaterials((previous) =>
-        previous.filter((item) => item.id !== materialId)
-      );
+      setMaterials((previous) => {
+        const next = previous.filter((item) => item.id !== materialId);
+        writeCachedMaterials(next);
+        return next;
+      });
       if (selectedMaterial?.id === materialId) {
         setSelectedMaterial(null);
       }
@@ -1068,20 +1122,28 @@ const StudyMaterials = () => {
             xl:grid-cols-3
           "
         >
-          {filteredMaterials.map(
-            (material, index) => (
+          {isLoading && materials.length === 0 ? (
+            [0, 1, 2].map((skeletonIdx) => (
+              <div
+                key={skeletonIdx}
+                className="h-[280px] animate-pulse rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5"
+              >
+                <div className="h-12 w-12 rounded-2xl bg-[var(--border-color)]" />
+                <div className="mt-5 h-4 w-2/3 rounded bg-[var(--border-color)]" />
+                <div className="mt-2 h-3 w-full rounded bg-[var(--border-color)]" />
+                <div className="mt-8 h-2 w-full rounded-full bg-[var(--border-color)]" />
+              </div>
+            ))
+          ) : (
+            filteredMaterials.map((material, index) => (
               <MaterialCard
                 key={material.id}
                 material={material}
                 index={index}
-                onClick={() =>
-                  handleMaterialClick(material)
-                }
-                onDelete={() =>
-                  handleDeleteMaterial(material.id)
-                }
+                onClick={() => handleMaterialClick(material)}
+                onDelete={() => handleDeleteMaterial(material.id)}
               />
-            )
+            ))
           )}
 
           {/* Upload New Material Card */}
@@ -1180,7 +1242,7 @@ const StudyMaterials = () => {
             NO SEARCH RESULT
         ====================================================== */}
 
-        {filteredMaterials.length === 0 && (
+        {!isLoading && filteredMaterials.length === 0 && (
           <div
             className="
               rounded-2xl

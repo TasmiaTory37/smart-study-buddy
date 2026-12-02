@@ -50,21 +50,24 @@ export async function requireAuth(req, res, next) {
       (email ? email.split("@")[0] : "Student");
     const photoURL = typeof payload.picture === "string" ? payload.picture : "";
 
-    let user = await User.findOneAndUpdate(
-      { firebaseUid },
-      {
-        $setOnInsert: {
-          firebaseUid,
-          name,
-          email,
-          photoURL,
+    let user = await User.findOne({ firebaseUid });
+    if (!user) {
+      user = await User.findOneAndUpdate(
+        { firebaseUid },
+        {
+          $setOnInsert: {
+            firebaseUid,
+            name,
+            email,
+            photoURL,
+          },
         },
-      },
-      {
-        upsert: true,
-        new: true,
-      }
-    );
+        {
+          upsert: true,
+          new: true,
+        }
+      );
+    }
 
     if ((email && !user.email) || (photoURL && !user.photoURL)) {
       if (email && !user.email) user.email = email;

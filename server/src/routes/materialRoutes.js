@@ -60,7 +60,9 @@ router.get("/", async (req, res, next) => {
             ? { title: 1 }
             : { createdAt: -1 };
 
-    const materials = await Material.find(filter).sort(sortSpec);
+    const materials = await Material.find(filter)
+      .select("-content -aiSummary")
+      .sort(sortSpec);
 
     res.json({
       materials: materials.map(serializeMaterial),

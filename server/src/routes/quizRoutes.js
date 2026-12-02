@@ -28,7 +28,10 @@ function serializeQuizSummary(quiz) {
     status: quiz.status,
     difficulty: quiz.difficulty,
     attemptsCount: quiz.attemptsCount,
-    hasSavedResult: Boolean(quiz.lastResult && Array.isArray(quiz.lastResult.results)),
+    hasSavedResult: Boolean(
+      quiz.lastResult &&
+        (quiz.lastResult.submittedAt || Array.isArray(quiz.lastResult.results))
+    ),
     createdAt: quiz.createdAt,
   };
 }
@@ -38,9 +41,13 @@ function serializeQuizSummary(quiz) {
  */
 router.get("/", async (req, res, next) => {
   try {
-    const quizzes = await Quiz.find({ userId: req.user._id }).sort({
-      createdAt: -1,
-    });
+    const quizzes = await Quiz.find({ userId: req.user._id })
+      .select(
+        "title materialId questionFormat timeLimitMinutes status lastScore bestScore difficulty attemptsCount createdAt questions._id lastResult.submittedAt"
+      )
+      .sort({
+        createdAt: -1,
+      });
 
     const completed = quizzes.filter((q) => q.status === "Completed");
     const averageScore =

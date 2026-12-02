@@ -9,6 +9,19 @@ import {
   FiTrendingUp,
 } from "react-icons/fi";
 import api from "../../services/api";
+import { auth } from "../../firebase/firebase";
+
+const getProgressCacheKey = () =>
+  `ssb_progress_${auth.currentUser?.uid || "default"}`;
+
+const readCachedProgress = () => {
+  try {
+    const raw = localStorage.getItem(getProgressCacheKey());
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
 const defaultProgress = {
   overview: {
@@ -36,15 +49,25 @@ const defaultProgress = {
 };
 
 const Progress = () => {
-  const [data, setData] = useState(defaultProgress);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => readCachedProgress() || defaultProgress);
+  const [loading, setLoading] = useState(() => !readCachedProgress());
 
   useEffect(() => {
     let ignore = false;
     api
       .get("/progress")
       .then((res) => {
-        if (!ignore && res.data) setData(res.data);
+        if (!ignore && res.data) {
+          setData(res.data);
+          try {
+            localStorage.setItem(
+              getProgressCacheKey(),
+              JSON.stringify(res.data)
+            );
+          } catch {
+            // Ignore storage errors
+          }
+        }
       })
       .catch((err) => {
         console.error("Failed to fetch progress:", err);

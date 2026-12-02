@@ -36,20 +36,47 @@ const defaultDashboard = {
   recentActivity: [],
 };
 
+const getDashboardCacheKey = () =>
+  `ssb_dashboard_${auth.currentUser?.uid || "default"}`;
+
+const readCachedDashboard = () => {
+  try {
+    const raw = localStorage.getItem(getDashboardCacheKey());
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 const Dashboard = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
-  const [data, setData] = useState(defaultDashboard);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => readCachedDashboard() || defaultDashboard);
+  const [loading, setLoading] = useState(() => !readCachedDashboard());
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
+        const cached = readCachedDashboard();
+        if (cached) {
+          setData(cached);
+          setLoading(false);
+        }
         api
           .get("/dashboard")
           .then((res) => {
-            if (res.data) setData(res.data);
+            if (res.data) {
+              setData(res.data);
+              try {
+                localStorage.setItem(
+                  getDashboardCacheKey(),
+                  JSON.stringify(res.data)
+                );
+              } catch {
+                // Ignore storage errors
+              }
+            }
           })
           .catch((err) => {
             console.error("Failed to fetch dashboard:", err);

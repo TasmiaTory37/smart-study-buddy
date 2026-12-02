@@ -17,6 +17,43 @@ import {
   FiXCircle,
 } from "react-icons/fi";
 import api from "../../services/api";
+import { auth } from "../../firebase/firebase";
+
+const getQuizzesCacheKey = () =>
+  `ssb_quizzes_${auth.currentUser?.uid || "default"}`;
+
+const getMaterialsCacheKey = () =>
+  `ssb_materials_${auth.currentUser?.uid || "default"}`;
+
+const readCachedQuizzes = () => {
+  try {
+    const raw = localStorage.getItem(getQuizzesCacheKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && Array.isArray(parsed.quizzes) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedQuizzes = (payload) => {
+  try {
+    localStorage.setItem(getQuizzesCacheKey(), JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const readCachedMaterials = () => {
+  try {
+    const raw = localStorage.getItem(getMaterialsCacheKey());
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
 
 function formatTimer(seconds) {
   const safe = Math.max(0, seconds);
@@ -51,15 +88,20 @@ const Quizzes = () => {
   const paramMaterialId = searchParams.get("materialId") || "";
   const paramTopic = searchParams.get("topic") || "";
 
-  const [quizzes, setQuizzes] = useState([]);
-  const [materials, setMaterials] = useState([]);
-  const [stats, setStats] = useState({
-    completedCount: 0,
-    averageScore: 0,
-    bestScore: 0,
-    bestQuizTitle: "No quizzes completed yet",
-  });
-  const [loading, setLoading] = useState(true);
+  const [quizzes, setQuizzes] = useState(
+    () => readCachedQuizzes()?.quizzes || []
+  );
+  const [materials, setMaterials] = useState(() => readCachedMaterials());
+  const [stats, setStats] = useState(
+    () =>
+      readCachedQuizzes()?.stats || {
+        completedCount: 0,
+        averageScore: 0,
+        bestScore: 0,
+        bestQuizTitle: "No quizzes completed yet",
+      }
+  );
+  const [loading, setLoading] = useState(() => !readCachedQuizzes());
   const [search, setSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("All");
 
@@ -91,10 +133,12 @@ const Quizzes = () => {
   const fetchQuizzes = async () => {
     try {
       const res = await api.get("/quizzes");
-      setQuizzes(res.data?.quizzes || []);
+      const list = res.data?.quizzes || [];
+      setQuizzes(list);
       if (res.data?.stats) {
         setStats(res.data.stats);
       }
+      writeCachedQuizzes({ quizzes: list, stats: res.data?.stats });
     } catch (err) {
       console.error("Failed to fetch quizzes:", err);
     }
@@ -106,10 +150,12 @@ const Quizzes = () => {
       .get("/quizzes")
       .then((res) => {
         if (ignore) return;
-        setQuizzes(res.data?.quizzes || []);
+        const list = res.data?.quizzes || [];
+        setQuizzes(list);
         if (res.data?.stats) {
           setStats(res.data.stats);
         }
+        writeCachedQuizzes({ quizzes: list, stats: res.data?.stats });
       })
       .catch((err) => {
         console.error("Failed to fetch quizzes:", err);

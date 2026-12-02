@@ -49,7 +49,7 @@ const DashboardLayout = () => {
         })
         .catch(() => {});
 
-      // Warm serverless function and cache materials so Study Materials opens instantly
+      // Warm serverless function and cache workspace data so pages open instantly
       api
         .get("/materials", { params: { sort: "recent" } })
         .then((res) => {
@@ -58,6 +58,45 @@ const DashboardLayout = () => {
             localStorage.setItem(
               `ssb_materials_${currentUser.uid}`,
               JSON.stringify(list)
+            );
+          }
+        })
+        .catch(() => {});
+
+      api
+        .get("/quizzes")
+        .then((res) => {
+          if (res.data?.quizzes) {
+            localStorage.setItem(
+              `ssb_quizzes_${currentUser.uid}`,
+              JSON.stringify({
+                quizzes: res.data.quizzes,
+                stats: res.data.stats,
+              })
+            );
+          }
+        })
+        .catch(() => {});
+
+      api
+        .get("/progress")
+        .then((res) => {
+          if (res.data) {
+            localStorage.setItem(
+              `ssb_progress_${currentUser.uid}`,
+              JSON.stringify(res.data)
+            );
+          }
+        })
+        .catch(() => {});
+
+      api
+        .get("/dashboard")
+        .then((res) => {
+          if (res.data) {
+            localStorage.setItem(
+              `ssb_dashboard_${currentUser.uid}`,
+              JSON.stringify(res.data)
             );
           }
         })

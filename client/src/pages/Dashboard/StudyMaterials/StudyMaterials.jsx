@@ -23,49 +23,19 @@ import {
 
 import MaterialDetailsModal from "./MaterialDetailsModal";
 import api from "../../../services/api";
-import { auth } from "../../../firebase/firebase";
-
-const getMaterialsCacheKey = () =>
-  `ssb_materials_${auth.currentUser?.uid || "default"}`;
-
-const readCachedMaterials = () => {
-  try {
-    const raw = localStorage.getItem(getMaterialsCacheKey());
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeCachedMaterials = (list) => {
-  try {
-    localStorage.setItem(getMaterialsCacheKey(), JSON.stringify(list));
-  } catch {
-    // Ignore storage quota errors
-  }
-};
+import {
+  getSwrCache,
+  revalidateSwr,
+  setSwrCache,
+} from "../../../services/swrCache";
 
 const refreshWorkspaceProgressCaches = () => {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return;
-  api
-    .get("/progress")
-    .then((res) => {
-      if (res.data) {
-        localStorage.setItem(`ssb_progress_${uid}`, JSON.stringify(res.data));
-      }
-    })
-    .catch(() => {});
-  api
-    .get("/dashboard")
-    .then((res) => {
-      if (res.data) {
-        localStorage.setItem(`ssb_dashboard_${uid}`, JSON.stringify(res.data));
-      }
-    })
-    .catch(() => {});
+  revalidateSwr("progress", () =>
+    api.get("/progress").then((res) => res.data)
+  ).catch(() => {});
+  revalidateSwr("dashboard", () =>
+    api.get("/dashboard").then((res) => res.data)
+  ).catch(() => {});
 };
 
 /* =========================================================
@@ -118,9 +88,13 @@ const StudyMaterials = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [materials, setMaterials] = useState(() => readCachedMaterials() || []);
-  const [isLoading, setIsLoading] = useState(() => !readCachedMaterials());
-  const [studyTimeHours, setStudyTimeHours] = useState(0);
+  const [materials, setMaterials] = useState(
+    () => getSwrCache("materials") || []
+  );
+  const [isLoading, setIsLoading] = useState(() => !getSwrCache("materials"));
+  const [studyTimeHours, setStudyTimeHours] = useState(
+    () => getSwrCache("dashboard")?.stats?.studyTimeHours || 0
+  );
 
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("recent");
@@ -175,20 +149,27 @@ const StudyMaterials = () => {
 
   useEffect(() => {
     let ignore = false;
+    const isDefaultView = (!sortBy || sortBy === "recent") && !modeFilter;
 
-    api
-      .get("/materials", {
-        params: {
-          sort: sortBy,
-          mode: modeFilter || undefined,
-        },
-      })
-      .then((matRes) => {
-        if (ignore) return;
-        const fetched = matRes.data?.materials || [];
-        setMaterials(fetched);
-        if ((!sortBy || sortBy === "recent") && !modeFilter) {
-          writeCachedMaterials(fetched);
+    const loadMaterials = isDefaultView
+      ? revalidateSwr("materials", () =>
+          api
+            .get("/materials", { params: { sort: "recent" } })
+            .then((res) => res.data?.materials || [])
+        )
+      : api
+          .get("/materials", {
+            params: {
+              sort: sortBy,
+              mode: modeFilter || undefined,
+            },
+          })
+          .then((res) => res.data?.materials || []);
+
+    loadMaterials
+      .then((fetched) => {
+        if (!ignore && Array.isArray(fetched)) {
+          setMaterials(fetched);
         }
       })
       .catch((err) => {
@@ -198,11 +179,12 @@ const StudyMaterials = () => {
         if (!ignore) setIsLoading(false);
       });
 
-    api
-      .get("/dashboard")
-      .then((dashRes) => {
-        if (!ignore && dashRes?.data?.stats) {
-          setStudyTimeHours(dashRes.data.stats.studyTimeHours || 0);
+    revalidateSwr("dashboard", () =>
+      api.get("/dashboard").then((res) => res.data)
+    )
+      .then((dashData) => {
+        if (!ignore && dashData?.stats) {
+          setStudyTimeHours(dashData.stats.studyTimeHours || 0);
         }
       })
       .catch(() => {});
@@ -620,7 +602,7 @@ const StudyMaterials = () => {
       if (createdMaterial) {
         setMaterials((previous) => {
           const next = [createdMaterial, ...previous];
-          writeCachedMaterials(next);
+          setSwrCache("materials", next);
           return next;
         });
         refreshWorkspaceProgressCaches();
@@ -730,7 +712,7 @@ const StudyMaterials = () => {
       await api.delete(`/materials/${materialId}`);
       setMaterials((previous) => {
         const next = previous.filter((item) => item.id !== materialId);
-        writeCachedMaterials(next);
+        setSwrCache("materials", next);
         return next;
       });
       if (selectedMaterial?.id === materialId) {

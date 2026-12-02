@@ -17,86 +17,19 @@ import {
   FiXCircle,
 } from "react-icons/fi";
 import api from "../../services/api";
-import { auth } from "../../firebase/firebase";
-
-const getQuizzesCacheKey = () =>
-  `ssb_quizzes_${auth.currentUser?.uid || "default"}`;
-
-const getMaterialsCacheKey = () =>
-  `ssb_materials_${auth.currentUser?.uid || "default"}`;
-
-const readCachedQuizzes = () => {
-  try {
-    const raw = localStorage.getItem(getQuizzesCacheKey());
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && Array.isArray(parsed.quizzes) ? parsed : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeCachedQuizzes = (payload) => {
-  try {
-    localStorage.setItem(getQuizzesCacheKey(), JSON.stringify(payload));
-  } catch {
-    // Ignore storage errors
-  }
-};
-
-const readCachedMaterials = () => {
-  try {
-    const raw = localStorage.getItem(getMaterialsCacheKey());
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const getQuizResultCacheKey = (quizId) =>
-  `ssb_quiz_result_${auth.currentUser?.uid || "default"}_${quizId}`;
-
-const readCachedQuizResult = (quizId) => {
-  try {
-    const raw = localStorage.getItem(getQuizResultCacheKey(quizId));
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeCachedQuizResult = (quizId, payload) => {
-  try {
-    localStorage.setItem(
-      getQuizResultCacheKey(quizId),
-      JSON.stringify(payload)
-    );
-  } catch {
-    // Ignore storage errors
-  }
-};
+import {
+  getSwrCache,
+  revalidateSwr,
+  setSwrCache,
+} from "../../services/swrCache";
 
 const refreshWorkspaceProgressCaches = () => {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return;
-  api
-    .get("/progress")
-    .then((res) => {
-      if (res.data) {
-        localStorage.setItem(`ssb_progress_${uid}`, JSON.stringify(res.data));
-      }
-    })
-    .catch(() => {});
-  api
-    .get("/dashboard")
-    .then((res) => {
-      if (res.data) {
-        localStorage.setItem(`ssb_dashboard_${uid}`, JSON.stringify(res.data));
-      }
-    })
-    .catch(() => {});
+  revalidateSwr("progress", () =>
+    api.get("/progress").then((res) => res.data)
+  ).catch(() => {});
+  revalidateSwr("dashboard", () =>
+    api.get("/dashboard").then((res) => res.data)
+  ).catch(() => {});
 };
 
 function formatTimer(seconds) {
@@ -133,19 +66,21 @@ const Quizzes = () => {
   const paramTopic = searchParams.get("topic") || "";
 
   const [quizzes, setQuizzes] = useState(
-    () => readCachedQuizzes()?.quizzes || []
+    () => getSwrCache("quizzes")?.quizzes || []
   );
-  const [materials, setMaterials] = useState(() => readCachedMaterials());
+  const [materials, setMaterials] = useState(
+    () => getSwrCache("materials") || []
+  );
   const [stats, setStats] = useState(
     () =>
-      readCachedQuizzes()?.stats || {
+      getSwrCache("quizzes")?.stats || {
         completedCount: 0,
         averageScore: 0,
         bestScore: 0,
         bestQuizTitle: "No quizzes completed yet",
       }
   );
-  const [loading, setLoading] = useState(() => !readCachedQuizzes());
+  const [loading, setLoading] = useState(() => !getSwrCache("quizzes"));
   const [search, setSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("All");
 
@@ -176,13 +111,16 @@ const Quizzes = () => {
 
   const fetchQuizzes = async () => {
     try {
-      const res = await api.get("/quizzes");
-      const list = res.data?.quizzes || [];
-      setQuizzes(list);
-      if (res.data?.stats) {
-        setStats(res.data.stats);
+      const payload = await revalidateSwr("quizzes", () =>
+        api.get("/quizzes").then((res) => ({
+          quizzes: res.data?.quizzes || [],
+          stats: res.data?.stats,
+        }))
+      );
+      if (payload) {
+        setQuizzes(payload.quizzes);
+        if (payload.stats) setStats(payload.stats);
       }
-      writeCachedQuizzes({ quizzes: list, stats: res.data?.stats });
     } catch (err) {
       console.error("Failed to fetch quizzes:", err);
     }
@@ -190,16 +128,18 @@ const Quizzes = () => {
 
   useEffect(() => {
     let ignore = false;
-    api
-      .get("/quizzes")
-      .then((res) => {
-        if (ignore) return;
-        const list = res.data?.quizzes || [];
-        setQuizzes(list);
-        if (res.data?.stats) {
-          setStats(res.data.stats);
+    revalidateSwr("quizzes", () =>
+      api.get("/quizzes").then((res) => ({
+        quizzes: res.data?.quizzes || [],
+        stats: res.data?.stats,
+      }))
+    )
+      .then((payload) => {
+        if (ignore || !payload) return;
+        setQuizzes(payload.quizzes);
+        if (payload.stats) {
+          setStats(payload.stats);
         }
-        writeCachedQuizzes({ quizzes: list, stats: res.data?.stats });
       })
       .catch((err) => {
         console.error("Failed to fetch quizzes:", err);
@@ -208,11 +148,11 @@ const Quizzes = () => {
         if (!ignore) setLoading(false);
       });
 
-    api
-      .get("/materials")
-      .then((res) => {
-        if (ignore) return;
-        const list = res.data?.materials || [];
+    revalidateSwr("materials", () =>
+      api.get("/materials").then((res) => res.data?.materials || [])
+    )
+      .then((list) => {
+        if (ignore || !Array.isArray(list)) return;
         setMaterials(list);
         if (paramMaterialId) {
           const matched = list.find((m) => m.id === paramMaterialId);
@@ -321,7 +261,7 @@ const Quizzes = () => {
         durationMinutes,
       });
       setQuizResult(res.data);
-      writeCachedQuizResult(activeQuiz.id, res.data);
+      setSwrCache(`quiz_result_${activeQuiz.id}`, res.data);
       fetchQuizzes();
       refreshWorkspaceProgressCaches();
     } catch (err) {
@@ -332,7 +272,7 @@ const Quizzes = () => {
   };
 
   const openSavedResult = async (quiz) => {
-    const cached = readCachedQuizResult(quiz.id);
+    const cached = getSwrCache(`quiz_result_${quiz.id}`);
     if (cached) {
       setActiveQuiz(quiz);
       setQuizResult(cached);
@@ -343,7 +283,7 @@ const Quizzes = () => {
       if (res.data) {
         setActiveQuiz(res.data.quiz || quiz);
         setQuizResult(res.data);
-        writeCachedQuizResult(quiz.id, res.data);
+        setSwrCache(`quiz_result_${quiz.id}`, res.data);
       }
     } catch (err) {
       if (!cached) {
@@ -673,7 +613,8 @@ const Quizzes = () => {
 
                   <div className="flex items-center gap-2">
                     {quiz.status === "Completed" &&
-                      (quiz.hasSavedResult || readCachedQuizResult(quiz.id)) && (
+                      (quiz.hasSavedResult ||
+                        getSwrCache(`quiz_result_${quiz.id}`)) && (
                         <button
                           type="button"
                           onClick={() => openSavedResult(quiz)}

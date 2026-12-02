@@ -9,19 +9,7 @@ import {
   FiTrendingUp,
 } from "react-icons/fi";
 import api from "../../services/api";
-import { auth } from "../../firebase/firebase";
-
-const getProgressCacheKey = () =>
-  `ssb_progress_${auth.currentUser?.uid || "default"}`;
-
-const readCachedProgress = () => {
-  try {
-    const raw = localStorage.getItem(getProgressCacheKey());
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
+import { getSwrCache, revalidateSwr } from "../../services/swrCache";
 
 const defaultProgress = {
   overview: {
@@ -49,24 +37,19 @@ const defaultProgress = {
 };
 
 const Progress = () => {
-  const [data, setData] = useState(() => readCachedProgress() || defaultProgress);
-  const [loading, setLoading] = useState(() => !readCachedProgress());
+  const [data, setData] = useState(
+    () => getSwrCache("progress") || defaultProgress
+  );
+  const [loading, setLoading] = useState(() => !getSwrCache("progress"));
 
   useEffect(() => {
     let ignore = false;
-    api
-      .get("/progress")
-      .then((res) => {
-        if (!ignore && res.data) {
-          setData(res.data);
-          try {
-            localStorage.setItem(
-              getProgressCacheKey(),
-              JSON.stringify(res.data)
-            );
-          } catch {
-            // Ignore storage errors
-          }
+    revalidateSwr("progress", () =>
+      api.get("/progress").then((res) => res.data)
+    )
+      .then((fresh) => {
+        if (!ignore && fresh) {
+          setData(fresh);
         }
       })
       .catch((err) => {

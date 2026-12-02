@@ -22,6 +22,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { auth } from "../../firebase/firebase";
 import api from "../../services/api";
+import { clearAllSwrCache, revalidateSwr } from "../../services/swrCache";
 
 const DashboardLayout = () => {
   const navigate = useNavigate();
@@ -61,64 +62,44 @@ const DashboardLayout = () => {
 
       // Delay background prefetch slightly so the active page's own API call runs first
       prefetchTimer = setTimeout(() => {
+        const uid = currentUser.uid;
         const path = window.location.pathname;
         if (!path.includes("/materials")) {
-          api
-            .get("/materials", { params: { sort: "recent" } })
-            .then((res) => {
-              const list = res.data?.materials;
-              if (Array.isArray(list)) {
-                localStorage.setItem(
-                  `ssb_materials_${currentUser.uid}`,
-                  JSON.stringify(list)
-                );
-              }
-            })
-            .catch(() => {});
+          revalidateSwr(
+            "materials",
+            () =>
+              api
+                .get("/materials", { params: { sort: "recent" } })
+                .then((res) => res.data?.materials || []),
+            uid
+          ).catch(() => {});
         }
         if (!path.includes("/quizzes")) {
-          api
-            .get("/quizzes")
-            .then((res) => {
-              if (res.data?.quizzes) {
-                localStorage.setItem(
-                  `ssb_quizzes_${currentUser.uid}`,
-                  JSON.stringify({
-                    quizzes: res.data.quizzes,
-                    stats: res.data.stats,
-                  })
-                );
-              }
-            })
-            .catch(() => {});
+          revalidateSwr(
+            "quizzes",
+            () =>
+              api.get("/quizzes").then((res) => ({
+                quizzes: res.data?.quizzes || [],
+                stats: res.data?.stats,
+              })),
+            uid
+          ).catch(() => {});
         }
         if (!path.includes("/progress")) {
-          api
-            .get("/progress")
-            .then((res) => {
-              if (res.data) {
-                localStorage.setItem(
-                  `ssb_progress_${currentUser.uid}`,
-                  JSON.stringify(res.data)
-                );
-              }
-            })
-            .catch(() => {});
+          revalidateSwr(
+            "progress",
+            () => api.get("/progress").then((res) => res.data),
+            uid
+          ).catch(() => {});
         }
         if (path !== "/dashboard") {
-          api
-            .get("/dashboard")
-            .then((res) => {
-              if (res.data) {
-                localStorage.setItem(
-                  `ssb_dashboard_${currentUser.uid}`,
-                  JSON.stringify(res.data)
-                );
-              }
-            })
-            .catch(() => {});
+          revalidateSwr(
+            "dashboard",
+            () => api.get("/dashboard").then((res) => res.data),
+            uid
+          ).catch(() => {});
         }
-      }, 600);
+      }, 400);
     });
 
     return () => {
@@ -143,6 +124,7 @@ const DashboardLayout = () => {
 
   const handleLogout = async () => {
     try {
+      clearAllSwrCache();
       await signOut(auth);
 
       setProfileOpen(false);

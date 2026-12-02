@@ -16,6 +16,7 @@ import {
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../firebase/firebase";
 import api from "../../services/api";
+import { getSwrCache, revalidateSwr } from "../../services/swrCache";
 
 const defaultDashboard = {
   stats: {
@@ -36,58 +37,54 @@ const defaultDashboard = {
   recentActivity: [],
 };
 
-const getDashboardCacheKey = () =>
-  `ssb_dashboard_${auth.currentUser?.uid || "default"}`;
-
-const readCachedDashboard = () => {
-  try {
-    const raw = localStorage.getItem(getDashboardCacheKey());
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
 const Dashboard = () => {
   const navigate = useNavigate();
-  const [user, setUser] = useState(null);
-  const [data, setData] = useState(() => readCachedDashboard() || defaultDashboard);
-  const [loading, setLoading] = useState(() => !readCachedDashboard());
+  const [user, setUser] = useState(() => auth.currentUser);
+  const [data, setData] = useState(
+    () => getSwrCache("dashboard") || defaultDashboard
+  );
+  const [loading, setLoading] = useState(() => !getSwrCache("dashboard"));
 
   useEffect(() => {
+    let ignore = false;
+
+    const loadDashboard = (uid) => {
+      const cached = getSwrCache("dashboard", uid);
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      }
+
+      revalidateSwr(
+        "dashboard",
+        () => api.get("/dashboard").then((res) => res.data),
+        uid
+      )
+        .then((fresh) => {
+          if (!ignore && fresh) setData(fresh);
+        })
+        .catch((err) => {
+          console.error("Failed to fetch dashboard:", err);
+        })
+        .finally(() => {
+          if (!ignore) setLoading(false);
+        });
+    };
+
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (ignore) return;
       setUser(currentUser);
       if (currentUser) {
-        const cached = readCachedDashboard();
-        if (cached) {
-          setData(cached);
-          setLoading(false);
-        }
-        api
-          .get("/dashboard")
-          .then((res) => {
-            if (res.data) {
-              setData(res.data);
-              try {
-                localStorage.setItem(
-                  getDashboardCacheKey(),
-                  JSON.stringify(res.data)
-                );
-              } catch {
-                // Ignore storage errors
-              }
-            }
-          })
-          .catch((err) => {
-            console.error("Failed to fetch dashboard:", err);
-          })
-          .finally(() => setLoading(false));
+        loadDashboard(currentUser.uid);
       } else {
         setLoading(false);
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      ignore = true;
+      unsubscribe();
+    };
   }, []);
 
   const userName =

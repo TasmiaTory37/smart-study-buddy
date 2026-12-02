@@ -1,10 +1,38 @@
 import { auth } from "../firebase/firebase";
 
 const LAST_UID_KEY = "ssb_last_uid";
+const LAST_USER_KEY = "ssb_last_user";
 const CACHE_PREFIX = "ssb_swr_";
 
 const memoryCache = new Map();
 const inFlightRequests = new Map();
+
+export function getCachedUser() {
+  try {
+    const raw = localStorage.getItem(LAST_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUser(user) {
+  if (!user?.uid) return;
+  try {
+    localStorage.setItem(LAST_UID_KEY, user.uid);
+    localStorage.setItem(
+      LAST_USER_KEY,
+      JSON.stringify({
+        uid: user.uid,
+        displayName: user.displayName || "",
+        email: user.email || "",
+        photoURL: user.photoURL || "",
+      })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function getActiveUid() {
   const currentUid = auth.currentUser?.uid;
@@ -89,7 +117,12 @@ export function clearAllSwrCache() {
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith(CACHE_PREFIX) || k === LAST_UID_KEY)) {
+      if (
+        k &&
+        (k.startsWith(CACHE_PREFIX) ||
+          k === LAST_UID_KEY ||
+          k === LAST_USER_KEY)
+      ) {
         keysToRemove.push(k);
       }
     }
@@ -98,3 +131,4 @@ export function clearAllSwrCache() {
     // Ignore storage errors
   }
 }
+

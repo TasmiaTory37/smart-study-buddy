@@ -115,9 +115,9 @@ const Dashboard = () => {
     <div className="mx-auto w-full max-w-7xl space-y-8">
       {/* WELCOME HERO */}
       <motion.section
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
+        transition={{ duration: 0.15 }}
         className="relative overflow-hidden rounded-3xl border border-[var(--border-color)] bg-[var(--bg-card)] p-6 sm:p-8"
       >
         <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#6C63FF]/10 blur-[100px]" />
@@ -198,9 +198,9 @@ const Dashboard = () => {
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* CONTINUE LEARNING */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
+          transition={{ duration: 0.15 }}
           className="rounded-3xl border border-[var(--border-color)] bg-[var(--bg-card)] p-6 xl:col-span-2"
         >
           <div className="flex items-center justify-between">
@@ -260,9 +260,9 @@ const Dashboard = () => {
 
         {/* AI STUDY BUDDY */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2 }}
+          transition={{ duration: 0.15 }}
           className="relative overflow-hidden rounded-3xl border border-[#6C63FF]/20 bg-gradient-to-br from-[#6C63FF]/10 via-[var(--bg-card)] to-[#00D1FF]/5 p-6"
         >
           <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#6C63FF]/15 blur-[70px]" />
@@ -333,9 +333,9 @@ const Dashboard = () => {
 
         {/* Recent Activity */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.3 }}
+          transition={{ duration: 0.15 }}
           className="rounded-3xl border border-[var(--border-color)] bg-[var(--bg-card)] p-6"
         >
           <div className="flex items-center justify-between">

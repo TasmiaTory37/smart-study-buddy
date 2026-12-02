@@ -22,12 +22,17 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 
 import { auth } from "../../firebase/firebase";
 import api from "../../services/api";
-import { clearAllSwrCache, revalidateSwr } from "../../services/swrCache";
+import {
+  clearAllSwrCache,
+  getCachedUser,
+  revalidateSwr,
+  setCachedUser,
+} from "../../services/swrCache";
 
 const DashboardLayout = () => {
   const navigate = useNavigate();
 
-  const [user, setUser] = useState(() => auth.currentUser);
+  const [user, setUser] = useState(() => auth.currentUser || getCachedUser());
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -40,11 +45,13 @@ const DashboardLayout = () => {
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (!currentUser) {
+        clearAllSwrCache();
         navigate("/login");
         return;
       }
 
       setUser(currentUser);
+      setCachedUser(currentUser);
 
       // Sync once per session to avoid extra DB writes on every refresh
       const syncKey = `ssb_synced_${currentUser.uid}`;

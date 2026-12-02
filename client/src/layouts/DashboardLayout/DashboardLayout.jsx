@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Outlet, NavLink, useNavigate } from "react-router-dom";
 import {
-  FiBookOpen,
   FiChevronDown,
   FiFileText,
   FiGrid,
@@ -47,6 +46,20 @@ const DashboardLayout = () => {
         .post("/auth/sync", {
           name: currentUser.displayName,
           photoURL: currentUser.photoURL,
+        })
+        .catch(() => {});
+
+      // Warm serverless function and cache materials so Study Materials opens instantly
+      api
+        .get("/materials", { params: { sort: "recent" } })
+        .then((res) => {
+          const list = res.data?.materials;
+          if (Array.isArray(list)) {
+            localStorage.setItem(
+              `ssb_materials_${currentUser.uid}`,
+              JSON.stringify(list)
+            );
+          }
         })
         .catch(() => {});
     });

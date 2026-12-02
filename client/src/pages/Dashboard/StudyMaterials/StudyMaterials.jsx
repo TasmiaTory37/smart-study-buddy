@@ -154,24 +154,20 @@ const StudyMaterials = () => {
 
   useEffect(() => {
     let ignore = false;
-    Promise.all([
-      api.get("/materials", {
+
+    api
+      .get("/materials", {
         params: {
           sort: sortBy,
           mode: modeFilter || undefined,
         },
-      }),
-      api.get("/dashboard").catch(() => null),
-    ])
-      .then(([matRes, dashRes]) => {
+      })
+      .then((matRes) => {
         if (ignore) return;
         const fetched = matRes.data?.materials || [];
         setMaterials(fetched);
-        if (!sortBy || sortBy === "recent") {
-          if (!modeFilter) writeCachedMaterials(fetched);
-        }
-        if (dashRes?.data?.stats) {
-          setStudyTimeHours(dashRes.data.stats.studyTimeHours || 0);
+        if ((!sortBy || sortBy === "recent") && !modeFilter) {
+          writeCachedMaterials(fetched);
         }
       })
       .catch((err) => {
@@ -180,6 +176,15 @@ const StudyMaterials = () => {
       .finally(() => {
         if (!ignore) setIsLoading(false);
       });
+
+    api
+      .get("/dashboard")
+      .then((dashRes) => {
+        if (!ignore && dashRes?.data?.stats) {
+          setStudyTimeHours(dashRes.data.stats.studyTimeHours || 0);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       ignore = true;
@@ -2783,8 +2788,8 @@ const MaterialCard = ({
         y: 0,
       }}
       transition={{
-        duration: 0.4,
-        delay: index * 0.08,
+        duration: 0.25,
+        delay: Math.min(index * 0.03, 0.2),
       }}
       whileHover={{
         y: -4,

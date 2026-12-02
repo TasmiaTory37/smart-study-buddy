@@ -47,6 +47,27 @@ const writeCachedMaterials = (list) => {
   }
 };
 
+const refreshWorkspaceProgressCaches = () => {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  api
+    .get("/progress")
+    .then((res) => {
+      if (res.data) {
+        localStorage.setItem(`ssb_progress_${uid}`, JSON.stringify(res.data));
+      }
+    })
+    .catch(() => {});
+  api
+    .get("/dashboard")
+    .then((res) => {
+      if (res.data) {
+        localStorage.setItem(`ssb_dashboard_${uid}`, JSON.stringify(res.data));
+      }
+    })
+    .catch(() => {});
+};
+
 /* =========================================================
    STUDY MODE CONFIG
 ========================================================= */
@@ -602,6 +623,7 @@ const StudyMaterials = () => {
           writeCachedMaterials(next);
           return next;
         });
+        refreshWorkspaceProgressCaches();
       }
 
       setUploadProgress(100);
@@ -687,6 +709,7 @@ const StudyMaterials = () => {
           previous.map((item) => (item.id === updated.id ? updated : item))
         );
         setSelectedMaterial(updated);
+        refreshWorkspaceProgressCaches();
       }
     } catch (err) {
       console.error("Failed to update material progress:", err);

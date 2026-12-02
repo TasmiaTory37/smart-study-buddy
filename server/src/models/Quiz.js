@@ -75,6 +75,10 @@ const quizSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    lastResult: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   { timestamps: true }
 );

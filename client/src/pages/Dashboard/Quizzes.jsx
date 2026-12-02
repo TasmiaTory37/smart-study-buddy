@@ -55,6 +55,50 @@ const readCachedMaterials = () => {
   }
 };
 
+const getQuizResultCacheKey = (quizId) =>
+  `ssb_quiz_result_${auth.currentUser?.uid || "default"}_${quizId}`;
+
+const readCachedQuizResult = (quizId) => {
+  try {
+    const raw = localStorage.getItem(getQuizResultCacheKey(quizId));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeCachedQuizResult = (quizId, payload) => {
+  try {
+    localStorage.setItem(
+      getQuizResultCacheKey(quizId),
+      JSON.stringify(payload)
+    );
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const refreshWorkspaceProgressCaches = () => {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  api
+    .get("/progress")
+    .then((res) => {
+      if (res.data) {
+        localStorage.setItem(`ssb_progress_${uid}`, JSON.stringify(res.data));
+      }
+    })
+    .catch(() => {});
+  api
+    .get("/dashboard")
+    .then((res) => {
+      if (res.data) {
+        localStorage.setItem(`ssb_dashboard_${uid}`, JSON.stringify(res.data));
+      }
+    })
+    .catch(() => {});
+};
+
 function formatTimer(seconds) {
   const safe = Math.max(0, seconds);
   const mins = Math.floor(safe / 60);
@@ -277,11 +321,35 @@ const Quizzes = () => {
         durationMinutes,
       });
       setQuizResult(res.data);
+      writeCachedQuizResult(activeQuiz.id, res.data);
       fetchQuizzes();
+      refreshWorkspaceProgressCaches();
     } catch (err) {
       console.error("Failed to submit quiz:", err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openSavedResult = async (quiz) => {
+    const cached = readCachedQuizResult(quiz.id);
+    if (cached) {
+      setActiveQuiz(quiz);
+      setQuizResult(cached);
+    }
+
+    try {
+      const res = await api.get(`/quizzes/${quiz.id}/result`);
+      if (res.data) {
+        setActiveQuiz(res.data.quiz || quiz);
+        setQuizResult(res.data);
+        writeCachedQuizResult(quiz.id, res.data);
+      }
+    } catch (err) {
+      if (!cached) {
+        console.error("No saved result found, opening quiz:", err);
+        openQuizRunner(quiz.id);
+      }
     }
   };
 
@@ -603,14 +671,27 @@ const Quizzes = () => {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => openQuizRunner(quiz.id)}
-                    className="flex items-center gap-2 rounded-lg bg-[var(--primary)]/10 px-3 py-2 text-xs font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/20"
-                  >
-                    {quiz.status === "New" ? "Start Quiz" : "Retake"}
-                    <FiArrowRight size={14} />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {quiz.status === "Completed" &&
+                      (quiz.hasSavedResult || readCachedQuizResult(quiz.id)) && (
+                        <button
+                          type="button"
+                          onClick={() => openSavedResult(quiz)}
+                          className="rounded-lg border border-[var(--border-color)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]"
+                        >
+                          View Result
+                        </button>
+                      )}
+
+                    <button
+                      type="button"
+                      onClick={() => openQuizRunner(quiz.id)}
+                      className="flex items-center gap-2 rounded-lg bg-[var(--primary)]/10 px-3 py-2 text-xs font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/20"
+                    >
+                      {quiz.status === "New" ? "Start Quiz" : "Retake"}
+                      <FiArrowRight size={14} />
+                    </button>
+                  </div>
                 </div>
               </motion.div>
             ))}

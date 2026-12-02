@@ -28,6 +28,7 @@ function serializeQuizSummary(quiz) {
     status: quiz.status,
     difficulty: quiz.difficulty,
     attemptsCount: quiz.attemptsCount,
+    hasSavedResult: Boolean(quiz.lastResult && Array.isArray(quiz.lastResult.results)),
     createdAt: quiz.createdAt,
   };
 }
@@ -210,6 +211,30 @@ router.get("/:id/export", async (req, res, next) => {
 });
 
 /**
+ * Get the saved last graded result for a completed quiz.
+ */
+router.get("/:id/result", async (req, res, next) => {
+  try {
+    const quiz = await Quiz.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+    });
+    if (!quiz) {
+      return res.status(404).json({ message: "Quiz not found." });
+    }
+    if (!quiz.lastResult) {
+      return res.status(404).json({ message: "No saved result for this quiz yet." });
+    }
+    res.json({
+      ...quiz.lastResult,
+      quiz: serializeQuizSummary(quiz),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
  * Submit quiz answers (MCQ indices and/or short-answer strings), grade them,
  * and generate "Explain My Mistake" feedback + examples for incorrect answers.
  */
@@ -327,6 +352,13 @@ router.post("/:id/submit", async (req, res, next) => {
       quiz.bestScore !== null ? Math.max(quiz.bestScore, score) : score;
     quiz.attemptsCount = (quiz.attemptsCount || 0) + 1;
     quiz.lastAttemptAt = new Date();
+    quiz.lastResult = {
+      score,
+      correctCount,
+      totalQuestions,
+      results,
+      submittedAt: quiz.lastAttemptAt,
+    };
     await quiz.save();
 
     const durationMinutes = Math.max(

@@ -687,15 +687,21 @@ const StudyMaterials = () => {
       });
       const updated = res.data?.material;
       if (updated) {
-        setMaterials((previous) =>
-          previous.map((item) => (item.id === updated.id ? updated : item))
-        );
+        setMaterials((previous) => {
+          const next = previous.map((item) =>
+            item.id === updated.id ? updated : item
+          );
+          setSwrCache("materials", next);
+          return next;
+        });
         setSelectedMaterial(updated);
         refreshWorkspaceProgressCaches();
+        return updated;
       }
     } catch (err) {
       console.error("Failed to update material progress:", err);
     }
+    return null;
   };
 
   const handleMaterialUpdated = (updatedMaterial) => {

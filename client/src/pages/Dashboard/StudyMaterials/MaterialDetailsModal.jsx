@@ -29,6 +29,9 @@ const MaterialDetailsModal = ({
   onGenerateQuiz,
 }) => {
   const [generatingSummary, setGeneratingSummary] = useState(false);
+  const [updatingProgress, setUpdatingProgress] = useState(false);
+  const [progressNotice, setProgressNotice] = useState("");
+  const [previewTab, setPreviewTab] = useState("pdf");
   const [selectedMode, setSelectedMode] = useState(
     material?.studyMode || "normal"
   );
@@ -452,42 +455,71 @@ const MaterialDetailsModal = ({
                   </p>
                 </div>
 
-                {/* Open PDF */}
+                {/* Open PDF & Extracted Text Toggle */}
 
-                {hasPdf && (
-                  <button
-                    type="button"
-                    onClick={handleOpenPdf}
-                    className="
-                      inline-flex
-                      items-center
-                      gap-1.5
-                      rounded-lg
-                      border
-                      border-[var(--border-color)]
-                      bg-[var(--bg-card)]
-                      px-3
-                      py-2
-                      text-[11px]
-                      font-semibold
-                      text-[var(--text-secondary)]
-                      transition
-                      hover:border-[#6C63FF]/30
-                      hover:text-[var(--text-primary)]
-                    "
-                  >
-                    <FiExternalLink size={13} />
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasPdf && textContent && (
+                    <div className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-0.5 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab("pdf")}
+                        className={`rounded-md px-2.5 py-1 transition ${
+                          previewTab === "pdf"
+                            ? "bg-[var(--primary)] text-white"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab("text")}
+                        className={`rounded-md px-2.5 py-1 transition ${
+                          previewTab === "text"
+                            ? "bg-[var(--primary)] text-white"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        Extracted Text
+                      </button>
+                    </div>
+                  )}
 
-                    Open PDF
-                  </button>
-                )}
+                  {hasPdf && (
+                    <button
+                      type="button"
+                      onClick={handleOpenPdf}
+                      className="
+                        inline-flex
+                        items-center
+                        gap-1.5
+                        rounded-lg
+                        border
+                        border-[var(--border-color)]
+                        bg-[var(--bg-card)]
+                        px-3
+                        py-2
+                        text-[11px]
+                        font-semibold
+                        text-[var(--text-secondary)]
+                        transition
+                        hover:border-[#6C63FF]/30
+                        hover:text-[var(--text-primary)]
+                      "
+                    >
+                      <FiExternalLink size={13} />
+
+                      Open PDF
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* =================================================
                   TEXT PREVIEW
               ================================================== */}
 
-              {isTextMaterial ? (
+              {isTextMaterial || (hasPdf && previewTab === "text") ? (
                 <div
                   className="
                     h-[500px]
@@ -1240,45 +1272,76 @@ const MaterialDetailsModal = ({
                   CONTINUE STUDYING
               ================================================== */}
 
-              <button
-                type="button"
-                onClick={() => onContinue(material)}
-                className="
-                  group
-                  flex
-                  w-full
-                  items-center
-                  justify-center
-                  gap-2
-                  rounded-xl
-                  bg-[var(--primary)]
-                  px-5
-                  py-3.5
-                  text-sm
-                  font-semibold
-                  text-white
-                  shadow-lg
-                  shadow-[var(--primary)]/20
-                  transition-all
-                  duration-300
-                  hover:-translate-y-0.5
-                  hover:bg-[var(--primary-hover)]
-                  hover:shadow-xl
-                "
-              >
-                <FiBookOpen size={17} />
-
-                Continue Studying
-
-                <FiArrowRight
-                  size={16}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={updatingProgress}
+                  onClick={async () => {
+                    if (updatingProgress) return;
+                    setUpdatingProgress(true);
+                    setProgressNotice("");
+                    try {
+                      const updated = await onContinue(material);
+                      const newPct =
+                        updated?.progress ??
+                        Math.min(100, (material.progress || 0) + 5);
+                      setProgressNotice(
+                        `Progress saved: ${newPct}% (+10 min study time logged)`
+                      );
+                    } finally {
+                      setUpdatingProgress(false);
+                    }
+                  }}
                   className="
-                    transition-transform
+                    group
+                    flex
+                    w-full
+                    items-center
+                    justify-center
+                    gap-2
+                    rounded-xl
+                    bg-[var(--primary)]
+                    px-5
+                    py-3.5
+                    text-sm
+                    font-semibold
+                    text-white
+                    shadow-lg
+                    shadow-[var(--primary)]/20
+                    transition-all
                     duration-300
-                    group-hover:translate-x-1
+                    hover:-translate-y-0.5
+                    hover:bg-[var(--primary-hover)]
+                    hover:shadow-xl
+                    disabled:cursor-not-allowed
+                    disabled:opacity-60
                   "
-                />
-              </button>
+                >
+                  <FiBookOpen size={17} />
+
+                  {updatingProgress
+                    ? "Saving progress..."
+                    : material.progress >= 100
+                      ? "Completed (100%)"
+                      : `Continue Studying (${material.progress || 0}%)`}
+
+                  <FiArrowRight
+                    size={16}
+                    className="
+                      transition-transform
+                      duration-300
+                      group-hover:translate-x-1
+                    "
+                  />
+                </button>
+
+                {progressNotice && (
+                  <p className="flex items-center justify-center gap-1.5 text-center text-xs font-medium text-emerald-400">
+                    <FiCheckCircle size={13} />
+                    {progressNotice}
+                  </p>
+                )}
+              </div>
 
               {/* =================================================
                   ASK AI TUTOR

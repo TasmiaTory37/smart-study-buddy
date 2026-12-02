@@ -1,0 +1,540 @@
+{
+  "info": {
+    "name": "Smart Study Buddy API",
+    "description": "Complete Postman collection for testing Smart Study Buddy backend (Local & Vercel Production). Run 'Auth -> Get Firebase ID Token' first to auto-populate {{token}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Public & Health",
+      "item": [
+        {
+          "name": "Root API Info",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            }
+          }
+        },
+        {
+          "name": "API Endpoints Index",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api",
+              "host": ["{{baseUrl}}"],
+              "path": ["api"]
+            }
+          }
+        },
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth & Profile",
+      "item": [
+        {
+          "name": "Get Firebase ID Token (Auto-saves {{token}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.idToken) {",
+                  "  pm.environment.set('token', data.idToken);",
+                  "  console.log('Saved Firebase idToken to {{token}}');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"returnSecureToken\": true\n}"
+            },
+            "url": {
+              "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={{firebaseApiKey}}",
+              "protocol": "https",
+              "host": ["identitytoolkit", "googleapis", "com"],
+              "path": ["v1", "accounts:signInWithPassword"],
+              "query": [{ "key": "key", "value": "{{firebaseApiKey}}" }]
+            }
+          }
+        },
+        {
+          "name": "Sync Firebase User",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Student\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/sync",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "sync"]
+            }
+          }
+        },
+        {
+          "name": "Get My Profile & Stats",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/users/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "me"]
+            }
+          }
+        },
+        {
+          "name": "Update Profile & Preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tasmia\",\n  \"preferences\": {\n    \"emailNotifications\": true,\n    \"studyReminder\": true,\n    \"weeklyReport\": true,\n    \"theme\": \"dark\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "me"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Dashboard & Progress",
+      "item": [
+        {
+          "name": "Get Dashboard Overview",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard"]
+            }
+          }
+        },
+        {
+          "name": "Get Learning Progress",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/progress",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "progress"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Study Materials",
+      "item": [
+        {
+          "name": "List Materials",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/materials?sort=recent",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"],
+              "query": [
+                { "key": "sort", "value": "recent" },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "mode", "value": "normal", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Material (Raw Text)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.material && data.material.id) {",
+                  "  pm.environment.set('materialId', data.material.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Binary Search Trees\",\n  \"description\": \"Core tree traversal and BST properties\",\n  \"studyMode\": \"exam\",\n  \"content\": \"A binary search tree (BST) is a rooted binary tree where each node stores a key greater than all keys in its left subtree and less than those in its right subtree. Searching, insertion, and deletion run in O(h) time where h is the height of the tree.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"]
+            }
+          }
+        },
+        {
+          "name": "Upload Material (PDF / DOCX File)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.material && data.material.id) {",
+                  "  pm.environment.set('materialId', data.material.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" },
+                { "key": "title", "value": "Lecture Notes PDF", "type": "text" },
+                { "key": "description", "value": "Uploaded via Postman", "type": "text" },
+                { "key": "studyMode", "value": "normal", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"]
+            }
+          }
+        },
+        {
+          "name": "Get Single Material",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/materials/{{materialId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials", "{{materialId}}"]
+            }
+          }
+        },
+        {
+          "name": "Update Study Progress (+5%)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"increment\": 5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials/{{materialId}}/progress",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials", "{{materialId}}", "progress"]
+            }
+          }
+        },
+        {
+          "name": "Generate / Switch AI Summary Mode",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studyMode\": \"viva\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials/{{materialId}}/summarize",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials", "{{materialId}}", "summarize"]
+            }
+          }
+        },
+        {
+          "name": "Delete Material",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/api/materials/{{materialId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials", "{{materialId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. AI Tutor",
+      "item": [
+        {
+          "name": "List Tutor Chats",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tutor/chats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tutor", "chats"]
+            }
+          }
+        },
+        {
+          "name": "Start New Chat (Auto-saves {{chatId}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.chat && data.chat.id) {",
+                  "  pm.environment.set('chatId', data.chat.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Explain Binary Search Trees in simple terms with an example.\",\n  \"materialId\": \"{{materialId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tutor/chats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tutor", "chats"]
+            }
+          }
+        },
+        {
+          "name": "Get Chat Messages",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tutor/chats/{{chatId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tutor", "chats", "{{chatId}}"]
+            }
+          }
+        },
+        {
+          "name": "Send Follow-up Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"What is the worst-case time complexity and why?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tutor/chats/{{chatId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tutor", "chats", "{{chatId}}", "messages"]
+            }
+          }
+        },
+        {
+          "name": "Delete Single Chat",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/api/tutor/chats/{{chatId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tutor", "chats", "{{chatId}}"]
+            }
+          }
+        },
+        {
+          "name": "Clear All Chat History",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/api/tutor/chats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tutor", "chats"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Quizzes & Explain My Mistake",
+      "item": [
+        {
+          "name": "List Quizzes & Stats",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes"]
+            }
+          }
+        },
+        {
+          "name": "Generate Quiz (Mixed MCQ + Short Answer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data && data.quiz && data.quiz.id) {",
+                  "  pm.environment.set('quizId', data.quiz.id);",
+                  "  if (data.quiz.questions && data.quiz.questions.length > 0) {",
+                  "    pm.environment.set('questionId', data.quiz.questions[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"BST Mastery Quiz\",\n  \"topic\": \"Binary Search Trees\",\n  \"materialId\": \"{{materialId}}\",\n  \"difficulty\": \"Medium\",\n  \"questionFormat\": \"mixed\",\n  \"numQuestions\": 4\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "generate"]
+            }
+          }
+        },
+        {
+          "name": "Get Quiz Questions",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}"]
+            }
+          }
+        },
+        {
+          "name": "Submit Quiz Answers (Grades & Explains Mistakes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": [0, 1, 0, \"A BST stores smaller keys on the left and larger keys on the right.\"],\n  \"durationMinutes\": 4\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/submit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "submit"]
+            }
+          }
+        },
+        {
+          "name": "Explain My Mistake (Single Question)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"questionId\": \"{{questionId}}\",\n  \"studentAnswer\": \"O(1) in all cases\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/explain-mistake",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "explain-mistake"]
+            }
+          }
+        },
+        {
+          "name": "Export Full Quiz",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}/export",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}", "export"]
+            }
+          }
+        },
+        {
+          "name": "Delete Quiz",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/api/quizzes/{{quizId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "quizzes", "{{quizId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+

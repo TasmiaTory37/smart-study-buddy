@@ -10,9 +10,8 @@ function getGeminiClient() {
 
 const FALLBACK_MODELS = [
   "gemini-3.1-flash-lite",
-  "gemini-flash-latest",
-  "gemini-3-flash-preview",
   "gemini-flash-lite-latest",
+  "gemini-flash-latest",
 ];
 
 async function generateWithGemini(client, { contents, config }) {
@@ -27,7 +26,10 @@ async function generateWithGemini(client, { contents, config }) {
       return await client.models.generateContent({
         model,
         contents,
-        ...(config ? { config } : {}),
+        config: {
+          ...(config || {}),
+          httpOptions: { timeout: 12000 },
+        },
       });
     } catch (error) {
       lastError = error;
@@ -500,34 +502,20 @@ export async function generateQuizQuestions({
         ? 'All questions must be type "short_answer".'
         : 'Include a mix of "mcq" (~70%) and "short_answer" (~30%, at least 1 short_answer) questions.';
 
-  const prompt = `You are Smart Study Buddy, an academic assessment generator.
-Create ${safeCount} quiz questions in valid JSON only (no markdown fences).
+  const prompt = `Create ${safeCount} quiz questions in valid JSON only (no markdown fences).
 ${formatInstruction}
-Quiz Title: ${title}
-Topic/Focus: ${topic || title}
+Title: ${title}
+Topic: ${topic || title}
 Difficulty: ${difficulty}
-Source Material:
-${(materialContent || "").slice(0, 14000) || "(Generate high-quality conceptual questions for the topic.)"}
+Material:
+${(materialContent || "").slice(0, 6000) || "(Use topic above.)"}
 
-Return a JSON array where each item matches one of these shapes:
+Keep each explanation and example concise (1 sentence each).
+Return a JSON array:
 For "mcq":
-{
-  "type": "mcq",
-  "question": "Clear question text",
-  "options": ["Option A", "Option B", "Option C", "Option D"],
-  "correctIndex": 0,
-  "explanation": "Why the correct option is right",
-  "example": "A concrete example illustrating the concept"
-}
+{"type":"mcq","question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 sentence","example":"1 sentence"}
 For "short_answer":
-{
-  "type": "short_answer",
-  "question": "Concise open-ended question requiring a 1-3 sentence answer",
-  "sampleAnswer": "Ideal concise model answer",
-  "keywords": ["keyterm1", "keyterm2", "keyterm3"],
-  "explanation": "What a complete answer must cover",
-  "example": "A concrete example illustrating the concept"
-}`;
+{"type":"short_answer","question":"...","sampleAnswer":"1-2 sentences","keywords":["k1","k2","k3"],"explanation":"1 sentence","example":"1 sentence"}`;
 
   try {
     const response = await generateWithGemini(client, {

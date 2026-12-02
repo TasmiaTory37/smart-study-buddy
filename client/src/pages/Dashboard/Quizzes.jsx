@@ -84,6 +84,7 @@ const Quizzes = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [quizResult, setQuizResult] = useState(null);
+  const [explainingId, setExplainingId] = useState(null);
   const [startedAt, setStartedAt] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
@@ -245,6 +246,40 @@ const Quizzes = () => {
       fetchQuizzes();
     } catch (err) {
       console.error("Failed to delete quiz:", err);
+    }
+  };
+
+  const handleDeepExplainMistake = async (item) => {
+    if (!activeQuiz || explainingId) return;
+    setExplainingId(item.questionId);
+    try {
+      const studentAnswer =
+        item.type === "short_answer"
+          ? item.studentAnswerText
+          : item.selectedIndex >= 0
+            ? item.options[item.selectedIndex]
+            : "";
+      const res = await api.post(`/quizzes/${activeQuiz.id}/explain-mistake`, {
+        questionId: item.questionId,
+        studentAnswer,
+      });
+      if (res.data?.mistakeAnalysis) {
+        setQuizResult((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            results: prev.results.map((r) =>
+              r.questionId === item.questionId
+                ? { ...r, mistakeAnalysis: res.data.mistakeAnalysis }
+                : r
+            ),
+          };
+        });
+      }
+    } catch (err) {
+      console.error("Failed to explain mistake:", err);
+    } finally {
+      setExplainingId(null);
     }
   };
 
@@ -893,9 +928,23 @@ const Quizzes = () => {
 
                             {!item.isCorrect && item.mistakeAnalysis && (
                               <div className="mt-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs">
-                                <div className="flex items-center gap-1.5 font-bold text-amber-400">
-                                  <FiAlertCircle size={13} />
-                                  Explain My Mistake
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 font-bold text-amber-400">
+                                    <FiAlertCircle size={13} />
+                                    Explain My Mistake
+                                  </div>
+                                  {item.mistakeAnalysis.source !== "gemini" && (
+                                    <button
+                                      type="button"
+                                      disabled={explainingId === item.questionId}
+                                      onClick={() => handleDeepExplainMistake(item)}
+                                      className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-50"
+                                    >
+                                      {explainingId === item.questionId
+                                        ? "Asking Gemini..."
+                                        : "Deep-Dive with AI"}
+                                    </button>
+                                  )}
                                 </div>
                                 <p className="mt-1.5 leading-5 text-[var(--text-secondary)]">
                                   <strong className="text-[var(--text-primary)]">

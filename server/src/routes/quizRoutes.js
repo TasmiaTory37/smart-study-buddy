@@ -240,17 +240,22 @@ router.post("/:id/submit", async (req, res, next) => {
           });
           const correctAnswerText = q.sampleAnswer || q.explanation;
 
-          let mistakeAnalysis = null;
-          if (!evaluation.isCorrect) {
-            mistakeAnalysis = await explainMistake({
-              question: q.question,
-              type: "short_answer",
-              studentAnswerText,
-              correctAnswerText,
-              baseExplanation: q.explanation,
-              baseExample: q.example,
-            });
-          }
+          const mistakeAnalysis = !evaluation.isCorrect
+            ? {
+                whyWrong: studentAnswerText
+                  ? evaluation.feedback ||
+                    `Your answer ("${studentAnswerText}") missed key points from the expected response.`
+                  : "No answer was submitted for this question.",
+                correctAnswer: correctAnswerText,
+                explanation:
+                  q.explanation ||
+                  `Expected answer: ${correctAnswerText}`,
+                example:
+                  q.example ||
+                  `Review the core definition behind "${q.question}" and compare with "${correctAnswerText}".`,
+                source: "instant",
+              }
+            : null;
 
           return {
             questionId: q._id,
@@ -278,17 +283,21 @@ router.post("/:id/submit", async (req, res, next) => {
             : "";
         const correctAnswerText = q.options[q.correctIndex] || "";
 
-        let mistakeAnalysis = null;
-        if (!isCorrect) {
-          mistakeAnalysis = await explainMistake({
-            question: q.question,
-            type: "mcq",
-            studentAnswerText,
-            correctAnswerText,
-            baseExplanation: q.explanation,
-            baseExample: q.example,
-          });
-        }
+        const mistakeAnalysis = !isCorrect
+          ? {
+              whyWrong: studentAnswerText
+                ? `"${studentAnswerText}" does not match the correct principle. The right choice is "${correctAnswerText}".`
+                : "No option was selected for this question.",
+              correctAnswer: correctAnswerText,
+              explanation:
+                q.explanation ||
+                `The correct answer is "${correctAnswerText}".`,
+              example:
+                q.example ||
+                `Think of a concrete case where "${correctAnswerText}" applies directly.`,
+              source: "instant",
+            }
+          : null;
 
         return {
           questionId: q._id,
